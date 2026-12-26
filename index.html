@@ -94,6 +94,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
   <label>Verknüpft mit<select id="fr"></select></label>
   <div class="two" id="lk"><label>Dieser Timer<select id="fy"><option value="s">startet</option><option value="e">endet</option></select></label>
   <label id="fal">wenn der andere<select id="fa"><option value="s">startet</option><option value="e">endet</option></select></label></div>
+  <p class="dim" id="turnh" style="margin:0" hidden></p>
   <p class="dim" id="endh" style="margin:0" hidden>Das Ende ist die Zielzeit, wenn eine gesetzt ist, sonst das Ende des letzten übrigen Timers.</p>
   <div class="two"><label>Versatz (Min.)<input id="fo" type="number" inputmode="decimal" min="0" max="1440" step="any"></label><label>Richtung<select id="fd"><option value="1">später</option><option value="-1">früher</option></select></label></div>
  </fieldset>
@@ -233,13 +234,18 @@ $('nogoal').onclick=()=>{S.goal='';save();render()};
 $('test').onclick=()=>unlock().then(ring);
 
 const free=(x,p,z)=>Object.assign(x,{ref:null,my:'s',at:'s',off:p[x.id].s-z});
+// x soll sich künftig nach r richten, das bisher direkt an x hing: r behält seine Zeit, am Ende oder am Beginn verankert
+const turn=(r,x)=>{const p=plan();if(atEnd(x))Object.assign(r,{ref:END,my:'e',at:'e',off:p[r.id].e-p.end});else free(r,p,shift())};
 const dependsOn=(t,id)=>{for(let x=t;x;x=get(x.ref))if(x.id===id)return true};
 function open(t){edit=t;$('dh').textContent=t?'Timer ändern':'Neuer Timer';$('del').hidden=!t;$('err').hidden=true;
- $('fr').innerHTML='<option value="">Beginn der Kaskade</option><option value="$end">Ende des Kochvorgangs</option>'+cur().tasks.filter(x=>!t||!dependsOn(x,t.id)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+ $('fr').innerHTML='<option value="">Beginn der Kaskade</option><option value="$end">Ende des Kochvorgangs</option>'+cur().tasks.filter(x=>!t||x!==t&&(x.ref===t.id||!dependsOn(x,t.id))).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
  const v=t??{name:'',dur:600,ref:cur().tasks.at(-1)?.id,my:'s',at:'e',off:0};
  $('fn').value=v.name;$('fm').value=v.dur/60|0;$('fs').value=Math.round(v.dur%60);$('fr').value=v.ref??'';$('fy').value=v.my;$('fa').value=v.at;$('fo').value=+(Math.abs(v.off)/60).toFixed(2);$('fd').value=v.off<0?-1:1;
  $('fr').onchange();$('dlg').showModal()}
-$('fr').onchange=e=>{const v=$('fr').value;$('lk').hidden=!v;$('endh').hidden=v!==END;$('fal').hidden=v===END;if(e&&v===END)$('fy').value='e'};
+$('fr').onchange=e=>{const v=$('fr').value;$('lk').hidden=!v;$('endh').hidden=v!==END;$('fal').hidden=v===END;if(e&&v===END)$('fy').value='e';
+ const r=get(v),flip=edit&&r?.ref===edit.id;$('turnh').hidden=!flip;if(!flip)return;
+ $('turnh').textContent=`„${r.name}“ richtet sich bisher nach diesem Timer. Beim Speichern wird die Verknüpfung umgedreht.`;
+ $('fy').value=r.at;$('fa').value=r.my;$('fo').value=+(Math.abs(r.off)/60).toFixed(2);$('fd').value=r.off>0?-1:1};
 $('add').onclick=()=>open();
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=get(b.closest('li').dataset.id);
  if(b.dataset.a==='more')more(t);else if(b.dataset.a==='end'){t.orig??=t.dur;t.dur=Math.max(0,now()-t.began);t.done=true;changed()}else open(t)};
@@ -247,6 +253,7 @@ $('fc').onclick=()=>$('dlg').close();
 $('f').onsubmit=e=>{e.preventDefault();const dur=$('fm').value*60+ +$('fs').value,name=$('fn').value.trim();
  if(!name||!(dur>0)){$('err').textContent=name?'Bitte eine Dauer über 0 eingeben.':'Bitte einen Namen eingeben.';$('err').hidden=false;return}
  const t=edit??{id:'t'+Date.now()},was=t.dur;if(!edit)cur().tasks.push(t);
+ const r=get($('fr').value);if(r?.ref===t.id)turn(r,t);
  Object.assign(t,{name,dur:was&&dur===Math.floor(was/60)*60+Math.round(was%60)?was:dur,ref:$('fr').value||null,my:$('fy').value,at:$('fr').value===END?'e':$('fa').value,off:$('fo').value*60*$('fd').value});
  if(t.dur!==was){delete t.orig;if(t.done&&t.began+t.dur>now())t.done=false}
  $('dlg').close();changed()};
@@ -261,7 +268,7 @@ const X=s=>PAD+s*G.k,py=i=>TOP+i*RH+44;
 const pt=(id,w)=>{if(id===END)return[X(G.p.end)+14,py(cur().tasks.length)-8];const i=cur().tasks.findIndex(t=>t.id===id),q=G.p[id];return[X(q[w])+(w==='s'?-14:14),py(i)]};
 const curve=(a,wa,b,wb)=>{const d=w=>w==='s'?-28:28;return`M${a[0]} ${a[1]}C${a[0]+d(wa)} ${a[1]} ${b[0]+(wb?d(wb):0)} ${b[1]} ${b[0]} ${b[1]}`};
 const word=w=>w==='s'?'Start':'Ende';
-function say(m){$('ghint').textContent=m??(sel?`${word(sel.w)} von „${name(sel.id)}“ gewählt. Jetzt den Punkt des Timers antippen, der davon abhängen soll.`:'Zum Verknüpfen von einem Punkt zum Punkt eines anderen Timers ziehen oder beide nacheinander antippen. Der zweite richtet sich nach dem ersten. Pfeil antippen löst die Verknüpfung, Balken antippen ändert den Timer.')}
+function say(m){$('ghint').textContent=m??(sel?`${word(sel.w)} von „${name(sel.id)}“ gewählt. Jetzt den Punkt des Timers antippen, der davon abhängen soll.`:'Zum Verknüpfen von einem Punkt zum Punkt eines anderen Timers ziehen oder beide nacheinander antippen. Der zweite richtet sich nach dem ersten. Rückwärts planen: vom Start des späteren zum Ende des früheren Timers. Pfeil antippen löst die Verknüpfung, Balken antippen ändert den Timer.')}
 function draw(){const box=$('gantt');if(box.hidden)return;drag=null;const T=cur().tasks,foc=box.contains(document.activeElement)&&document.activeElement.dataset.f;
  if(!T.length){box.innerHTML='';say();return}
  if(sel&&!name(sel.id))sel=null;
@@ -282,9 +289,10 @@ function paintG(p,el,end){if($('gantt').hidden||!G.p)return;
  const n=$('gantt').querySelector('.nowl');if(n){const on=S.run&&el>=0&&el<end;n.setAttribute('visibility',on?'visible':'hidden');if(on){n.setAttribute('x1',X(el));n.setAttribute('x2',X(el))}}}
 // aufs Ende gezogen heißt: der Timer hängt am Ende
 function connect(a,b){sel=null;if(b.id===END)[a,b]=[b,a];const x=get(b.id),r=get(a.id);
- const no=x.began!=null?`„${x.name}“ läuft schon und lässt sich nicht mehr verknüpfen.`:r&&dependsOn(r,x.id)?`Geht nicht: „${r.name}“ hängt schon von „${x.name}“ ab.`:'';
+ const no=x.began!=null?`„${x.name}“ läuft schon und lässt sich nicht mehr verknüpfen.`:r&&r.ref!==x.id&&dependsOn(r,x.id)?`Geht nicht: „${r.name}“ hängt schon von „${x.name}“ ab.`:'';
  if(no){draw();say(no);return}
- undoable('Verknüpft',()=>Object.assign(x,{ref:a.id,at:a.w,my:b.w,off:0}));say(`„${x.name}“: ${link(x)}.`)}
+ const flip=r?.ref===x.id;
+ undoable(flip?'Verknüpfung umgedreht':'Verknüpft',()=>{if(flip)turn(r,x);Object.assign(x,{ref:a.id,at:a.w,my:b.w,off:0})});say(`„${x.name}“: ${link(x)}.`)}
 function tap(h){if(sel&&sel.id!==h.id)connect(sel,h);else{sel=sel?.w===h.w?null:h;draw()}}
 function act(e){const l=e.closest('.l'),b=e.closest('.b');
  if(l){const x=get(l.dataset.l);undoable('Verknüpfung gelöst',()=>free(x,plan(),shift()))}else if(b){sel=null;open(get(b.dataset.id))}}
