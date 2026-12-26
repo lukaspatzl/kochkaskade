@@ -56,6 +56,7 @@ dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:m
 dialog::backdrop{background:#2b1215b0}
 form{display:grid;gap:14px}form label,section label{display:grid;gap:4px;font-weight:500}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:700;padding:0 0 8px}
+#mby{grid-template-columns:repeat(3,minmax(0,1fr))}#mby button{border-color:var(--line);padding-inline:4px}#mdlg p{margin:0}#mt{font-size:22px;font-weight:700}
 #alarm{position:fixed;inset:auto 0 0;background:var(--yel);color:#2b1215;padding:18px max(16px,calc(50vw - 480px)) max(18px,env(safe-area-inset-bottom));z-index:3;box-shadow:0 -4px 24px #0005}
 #alarm p{font-size:22px;font-weight:700;margin:0;flex:1 1 180px;overflow-wrap:anywhere}#alarm div{margin-bottom:10px}
 #off{width:100%;background:#2b1215;color:#fff;border-color:#2b1215;min-height:60px;font-size:20px}
@@ -66,7 +67,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
  <div class="row sp"><h1>Kochkaskade</h1><button id="inst" hidden>Als App installieren</button></div>
  <div id="big" role="timer">0:00</div><p id="what" hidden></p><p id="next"></p>
  <div class="row" id="goalrow"><label>Fertig um <input type="time" id="goal"></label><button id="nogoal">Ohne Zielzeit</button></div>
- <div class="row"><button id="go" class="main">Kaskade starten</button><button id="reset">Zurücksetzen</button>
+ <div class="row"><button id="go" class="main">Kaskade starten</button><button id="move" hidden>Verschieben</button><button id="reset">Zurücksetzen</button>
  <label><input type="checkbox" id="awake"> Bildschirm anlassen</label><label><input type="checkbox" id="bar"> In Benachrichtigungsleiste halten</label></div>
  <p id="ios" hidden>Installieren: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p>
  <p id="wmsg" role="status" hidden></p><button id="unmute" class="main" hidden>Alarmton wieder einschalten</button>
@@ -105,6 +106,11 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
 <dialog id="rdlg" aria-labelledby="rh"><form id="rf"><h2 id="rh">Rezept</h2>
  <label>Name<input id="rn" required maxlength="60" autocomplete="off"></label>
  <div class="row"><button class="main">Speichern</button><button type="button" id="rc">Abbrechen</button><button type="button" id="rcopy">Kopie anlegen</button><button type="button" id="rdel">Löschen</button></div></form></dialog>
+<dialog id="mdlg" aria-labelledby="mh"><form id="mf"><h2 id="mh">Kaskade verschieben</h2>
+ <div role="status"><p id="mt"></p><p id="me"></p></div>
+ <div class="two" id="mby" role="group" aria-label="Minuten"><button type="button" data-m="5">+5 Min.</button><button type="button" data-m="15">+15 Min.</button><button type="button" data-m="30">+30 Min.</button><button type="button" data-m="-1">−1 Min.</button><button type="button" data-m="-5">−5 Min.</button><button type="button" data-m="-15">−15 Min.</button></div>
+ <p class="dim" id="mfix"></p><p class="dim" id="mlim"></p>
+ <div class="row"><button class="main" id="mok">Verschieben</button><button type="button" id="mc">Abbrechen</button></div></form></dialog>
 <script>{
 const $=i=>document.getElementById(i),KEY='kochkaskade1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -123,14 +129,19 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 // END: Ende des Kochvorgangs. Läuft die Kaskade mit Zielzeit, ist es die Zielzeit, sonst das Ende des letzten Timers, der nicht selbst am Ende hängt
 const END='$end',name=id=>id===END?'Kochvorgang':get(id)?.name;
 const atEnd=t=>{for(let x=t;x;x=get(x.ref))if(x.ref===END)return true;return false};
-function calc(z){const m={},pos=t=>{if(m[t.id])return m[t.id];
+// Verschieben: run.late zählt die Sekunden, um die alles noch nicht Gestartete verschoben ist. Beim Start merkt sich der Timer
+// den Stand (late), danach wirken weitere Verschiebungen nur noch auf seine Nachfolger. Wer sich erst später an einen
+// schon laufenden Timer hängt, zählt ab dem Stand von dann (skip)
+const lag=t=>(t.began!=null?t.late:S.run?.late)||0;
+function relink(t){const r=get(t.ref);if(S.run?.late&&t.ref!==END&&(!r||r.began!=null))t.skip=S.run.late;else delete t.skip}
+function calc(z){const m={},L=S.run?.late||0,pos=t=>{if(m[t.id])return m[t.id];
   const r=get(t.ref),l=r||t.ref===END;let s=t.began;
-  if(s==null)s=(r?pos(r)[t.at]:l?end:z)+t.off-(l&&t.my==='e'?t.dur:0);
+  if(s==null)s=(r?pos(r)[t.at]:l?end:z)+t.off-(l&&t.my==='e'?t.dur:0)+(t.ref===END?0:lag(t)-(t.skip??(r?lag(r):0)));
   return m[t.id]={s,e:s+t.dur}};
- const rest=cur().tasks.filter(t=>!atEnd(t)).map(t=>pos(t).e),last=rest.length?Math.max(...rest):z;
+ const rest=cur().tasks.filter(t=>!atEnd(t)),last=rest.length?Math.max(...rest.map(t=>pos(t).e+L-lag(t))):z+L;
  const end=S.run?.goal?(S.run.goal-(S.run.paused!=null?Date.now()-S.run.paused*1e3:S.run.t0))/1e3:last;
  cur().tasks.forEach(pos);
- return Object.defineProperties(m,{end:{value:end},last:{value:rest.length?last:end}})}
+ return Object.defineProperties(m,{end:{value:end},last:{value:rest.length?Math.max(...rest.map(t=>m[t.id].e)):end}})}
 const shift=()=>S.run?S.run.shift:cur().tasks.length?-Math.min(...Object.values(calc(0)).map(p=>p.s)):0;
 const plan=()=>calc(shift());
 const total=()=>Math.max(0,...Object.values(plan()).map(p=>p.e));
@@ -138,7 +149,7 @@ const total=()=>Math.max(0,...Object.values(plan()).map(p=>p.e));
 const goalAt=()=>{const[h,m]=S.goal.split(':'),d=new Date();d.setHours(h,m,0,0);if(d<=Date.now())d.setDate(d.getDate()+1);return+d};
 // solange noch nichts läuft, folgt der Start der Zielzeit
 function anchor(){const r=S.run;if(!r?.goal||r.paused!=null||cur().tasks.some(t=>t.began!=null))return;
- S.run=null;r.shift=shift();r.t0=r.goal-plan().end*1e3;S.run=r}
+ S.run=null;r.late=0;r.shift=shift();r.t0=r.goal-plan().end*1e3;S.run=r}
 
 function link(t){const r=get(t.ref),o=t.off?fmt(Math.abs(t.off))+' Min. '+(t.off>0?'nach':'vor')+' ':'';
  if(t.ref===END)return`${t.my==='s'?'Startet':'Endet'} ${o?o+'Ende':'am Ende'} des Kochvorgangs`;
@@ -180,12 +191,12 @@ function paint(){
  $('next').textContent=!cur().tasks.length?'Noch kein Timer. Füge deinen ersten hinzu.':fin?'Alle Timer sind abgelaufen.':ok?`Für ${day}${clock(g)} um ${clock(base)} anfangen, in ${fmt((base-Date.now())/1e3)}.`:!S.run?(g?`${clock(g)} ist nicht mehr zu schaffen. `:'')+`Jetzt gestartet, ist alles um ${clock(Date.now()+end*1e3)} fertig.`:S.run.paused!=null?`Pausiert.${nx?` ${all}.`:''}`:el<0?`bis zum Start um ${clock(base)}. Alles fertig um ${clock(base+end*1e3)}. App geöffnet lassen.`:`${all}, alles fertig um ${clock(base+end*1e3)}${slip}.`;
  paintG(p,el,end);$('goalrow').hidden=!!S.run;$('nogoal').hidden=!S.goal;
  $('go').textContent=ok?`Für ${clock(g)} einplanen`:!S.run?'Kaskade starten':S.run.paused!=null?'Weiter':'Pause';$('go').disabled=!cur().tasks.length||!!fin;
- $('reset').hidden=!S.run;$('unmute').hidden=!S.run||ctx?.state==='running'}
+ $('reset').hidden=!S.run;$('move').hidden=!S.run||!!fin;if($('mdlg').open)preview();$('unmute').hidden=!S.run||ctx?.state==='running'}
 
 function tick(){
  if(S.run&&S.run.paused==null){const el=now();let ch,any;
   do{ch=false;const p=plan();for(const t of cur().tasks){
-   if(t.began==null&&p[t.id].s<=el){t.began=Math.max(p[t.id].s,S.run.edit);ch=any=true;if(t.began>.5||S.run.goal)alert_('s',t);break}
+   if(t.began==null&&p[t.id].s<=el){t.late=S.run.late||0;t.began=Math.max(p[t.id].s,S.run.edit);ch=any=true;if(t.began>.5||S.run.goal)alert_('s',t);break}
    if(t.began!=null&&!t.done&&t.began+t.dur<=el){t.done=ch=any=true;alert_('e',t)}}}while(ch);
   if(any){save();render()}else paint()}else if(!$('dlg').open)paint();
  if(S.alerts.length&&Date.now()-lastRing>2500){lastRing=Date.now();ring();navigator.vibrate?.([400,150,400])}}
@@ -248,7 +259,28 @@ $('go').onclick=()=>{unlock();
   if(desk?.permissions)desk.permissions.request(['notifications']).catch(()=>{})}
  else if(S.run.paused!=null){S.run.t0=Date.now()-S.run.paused*1e3;S.run.paused=null;anchor();S.run.edit=now()}else S.run.paused=now();
  save();render();tick()};
-$('reset').onclick=()=>undoable('Kaskade zurückgesetzt',()=>{S.run=null;S.alerts=[];for(const t of cur().tasks){t.dur=t.orig??t.dur;delete t.orig;delete t.began;delete t.done}});
+$('reset').onclick=()=>undoable('Kaskade zurückgesetzt',()=>{S.run=null;S.alerts=[];for(const t of cur().tasks){t.dur=t.orig??t.dur;delete t.orig;delete t.began;delete t.done;delete t.late;delete t.skip}});
+// Ganze Kaskade verschieben: laufende und fertige Timer bleiben, alles Übrige wandert gemeinsam
+let mv=0;
+const slide=s=>{S.run.late=(S.run.late||0)+s;if(S.run.goal)S.run.goal+=s*1e3};
+// Wie viele ganze Minuten geht es nach vorne? Nichts startet vor jetzt, und was auf das Ende eines laufenden Timers wartet, startet nicht davor
+function room(){const p=plan(),el=now();let sec=Infinity,why='';
+ for(const t of cur().tasks){if(t.began!=null)continue;const r=get(t.ref),a=p[t.id].s-el;if(a<sec){sec=a;why=`„${t.name}“ würde sonst schon in der Vergangenheit starten.`}
+  if(r&&r.began!=null&&!r.done&&t.my==='s'&&t.at==='e'){const b=lag(t)-(t.skip??lag(r));if(b<sec){sec=b;why=`„${t.name}“ wartet auf das Ende von „${r.name}“.`}}}
+ return{min:Math.max(0,Math.floor((sec+.01)/60)),why}}
+const span=m=>`${Math.abs(m)} Min. ${m>0?'später':'früher'}`;
+function preview(){const T=cur().tasks,left=T.some(t=>t.began==null),{min,why}=room(),fin=()=>clock(Date.now()+(total()-now())*1e3);
+ if(!left)mv=0;else if(mv<-min)mv=-min;
+ const a=fin();slide(mv*60);const b=fin();slide(-mv*60);
+ const on=T.filter(t=>t.began!=null&&!t.done).map(t=>`„${t.name}“`),txt=(i,s)=>{if($(i).textContent!==s)$(i).textContent=s};
+ txt('mt',mv?span(mv):'Noch nicht verschoben');txt('me',a===b?`Alles fertig um ${a}.`:`Alles fertig um ${b} statt ${a}.`);
+ txt('mfix',!left?'Alle Timer laufen schon oder sind fertig. Einen laufenden Timer verlängerst du mit „+1 Min.“.':on.length?`${on.join(', ')} ${on.length>1?'laufen':'läuft'} schon und ${on.length>1?'bleiben':'bleibt'} unverändert. Alles Weitere verschiebt sich.`:'');
+ txt('mlim',left&&mv<=-min?`Weiter nach vorne geht nicht: ${why}`:'');
+ for(const x of $('mby').children)x.disabled=!left||+x.dataset.m<0&&mv<=-min;$('mok').disabled=!mv}
+$('move').onclick=()=>{mv=0;preview();$('mdlg').showModal()};
+$('mby').onclick=e=>{const m=+e.target.dataset.m;if(m){mv+=m;preview()}};
+$('mc').onclick=()=>$('mdlg').close();
+$('mf').onsubmit=e=>{e.preventDefault();preview();const m=mv;$('mdlg').close();if(m)undoable(`${span(m)}: Kaskade verschoben`,()=>slide(m*60))};
 $('off').onclick=()=>{S.alerts=[];unlock();save();render()};
 $('alist').onclick=e=>{const i=e.target.dataset.id;if(i)more(get(i))};
 $('unmute').onclick=()=>unlock().then(paint);
@@ -260,7 +292,7 @@ $('goal').onchange=e=>{S.goal=e.target.value;save();paint()};
 $('nogoal').onclick=()=>{S.goal='';save();render()};
 $('test').onclick=()=>unlock().then(ring);
 
-const free=(x,p,z)=>Object.assign(x,{ref:null,my:'s',at:'s',off:p[x.id].s-z});
+const free=(x,p,z)=>{delete x.skip;Object.assign(x,{ref:null,my:'s',at:'s',off:p[x.id].s-z-lag(x)})};
 // x soll sich künftig nach r richten, das bisher direkt an x hing: r behält seine Zeit, am Ende oder am Beginn verankert
 const turn=(r,x)=>{const p=plan();if(atEnd(x))Object.assign(r,{ref:END,my:'e',at:'e',off:p[r.id].e-p.end});else free(r,p,shift())};
 const dependsOn=(t,id)=>{for(let x=t;x;x=get(x.ref))if(x.id===id)return true};
@@ -279,9 +311,9 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=ge
 $('fc').onclick=()=>$('dlg').close();
 $('f').onsubmit=e=>{e.preventDefault();const dur=$('fm').value*60+ +$('fs').value,name=$('fn').value.trim();
  if(!name||!(dur>0)){$('err').textContent=name?'Bitte eine Dauer über 0 eingeben.':'Bitte einen Namen eingeben.';$('err').hidden=false;return}
- const t=edit??{id:'t'+Date.now()},was=t.dur;if(!edit)cur().tasks.push(t);
+ const t=edit??{id:'t'+Date.now()},was=t.dur,lnk=()=>[t.ref,t.my,t.at].join(),old=lnk();if(!edit)cur().tasks.push(t);
  const r=get($('fr').value);if(r?.ref===t.id)turn(r,t);
- Object.assign(t,{name,dur:was&&dur===Math.floor(was/60)*60+Math.round(was%60)?was:dur,ref:$('fr').value||null,my:$('fy').value,at:$('fr').value===END?'e':$('fa').value,off:$('fo').value*60*$('fd').value});
+ Object.assign(t,{name,dur:was&&dur===Math.floor(was/60)*60+Math.round(was%60)?was:dur,ref:$('fr').value||null,my:$('fy').value,at:$('fr').value===END?'e':$('fa').value,off:$('fo').value*60*$('fd').value});if(lnk()!==old)relink(t);
  if(t.dur!==was){delete t.orig;if(t.done&&t.began+t.dur>now())t.done=false}
  $('dlg').close();changed()};
 $('del').onclick=()=>{const t=edit;$('dlg').close();undoable(`„${t.name}“ gelöscht`,()=>{
@@ -319,7 +351,7 @@ function connect(a,b){sel=null;if(b.id===END)[a,b]=[b,a];const x=get(b.id),r=get
  const no=x.began!=null?`„${x.name}“ läuft schon und lässt sich nicht mehr verknüpfen.`:r&&r.ref!==x.id&&dependsOn(r,x.id)?`Geht nicht: „${r.name}“ hängt schon von „${x.name}“ ab.`:'';
  if(no){draw();say(no);return}
  const flip=r?.ref===x.id;
- undoable(flip?'Verknüpfung umgedreht':'Verknüpft',()=>{if(flip)turn(r,x);Object.assign(x,{ref:a.id,at:a.w,my:b.w,off:0})});say(`„${x.name}“: ${link(x)}.`)}
+ undoable(flip?'Verknüpfung umgedreht':'Verknüpft',()=>{if(flip)turn(r,x);Object.assign(x,{ref:a.id,at:a.w,my:b.w,off:0});relink(x)});say(`„${x.name}“: ${link(x)}.`)}
 function tap(h){if(sel&&sel.id!==h.id)connect(sel,h);else{sel=sel?.w===h.w?null:h;draw()}}
 function act(e){const l=e.closest('.l'),b=e.closest('.b');
  if(l){const x=get(l.dataset.l);undoable('Verknüpfung gelöst',()=>free(x,plan(),shift()))}else if(b){sel=null;open(get(b.dataset.id))}}
