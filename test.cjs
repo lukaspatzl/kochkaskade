@@ -94,6 +94,10 @@ await at('19:51:00');assert.equal(await st2(),'Läuft bis 20:00');
 await n.click('#off');await n.click('#reset');await n.click('#nogoal');await n.click('#go');await n.click('li[data-id=a] [data-a=more]');assert.match(await st2(),/in 49:00/);
 await n.click('#reset');await n.click('#rnew');await n.fill('#rn','Leer');await n.click('#rf .main');await n.click('#add');await n.fill('#fn','Solo');await n.selectOption('#fr','$end');await n.click('#f .main');
 assert.equal(await n.textContent('#big'),'10:00');await n.click('[data-v=gantt]');await n.click('#go');assert.equal(await n.textContent('#big'),'10:00');
+// PWA: installiert Service Worker und lädt offline
+const srv=require('http').createServer((r,w)=>{const f=r.url==='/'?'/index.html':r.url;try{w.setHeader('content-type',{html:'text/html',js:'text/javascript',png:'image/png',webmanifest:'application/manifest+json'}[f.split('.').pop()]);w.end(require('fs').readFileSync(__dirname+f))}catch{w.statusCode=404;w.end()}}).listen(0);
+const x=await b.newContext(),w=await x.newPage();await w.goto('http://localhost:'+srv.address().port+'/');await w.evaluate(()=>navigator.serviceWorker.ready);
+srv.close();srv.closeAllConnections();await w.reload();assert.equal(await w.textContent('h1'),'Kochkaskade');
 // Benachrichtigungsleiste: Wiedergabe läuft mit der Kaskade, Tasten der Benachrichtigung steuern sie
 const m=await b.newPage({viewport:{width:390,height:844}});m.on('pageerror',e=>errs.push(e.message));await m.route(/fonts\.g/,r=>r.abort());
 await m.addInitScript(()=>{window.H={};const o=MediaSession.prototype.setActionHandler;MediaSession.prototype.setActionHandler=function(k,f){H[k]=f;o.call(this,k,f)};const A=Audio;window.Audio=function(u){return window.hum=new A(u)}});
@@ -108,8 +112,4 @@ await m.evaluate(()=>H.pause());assert.ok((await m.evaluate(flat)).run.paused>0)
 await m.evaluate(()=>H.play());assert.equal((await m.evaluate(flat)).run.paused,null);assert.deepEqual((await M()).slice(2),['playing',true]);
 await m.uncheck('#bar');assert.deepEqual(await M(),[undefined,undefined,'none',false]);await m.check('#bar');assert.equal((await M())[3],true);
 await m.click('#reset');assert.equal((await M())[3],false);
-// PWA: installiert Service Worker und lädt offline
-const srv=require('http').createServer((r,w)=>{const f=r.url==='/'?'/index.html':r.url;try{w.setHeader('content-type',{html:'text/html',js:'text/javascript',png:'image/png',webmanifest:'application/manifest+json'}[f.split('.').pop()]);w.end(require('fs').readFileSync(__dirname+f))}catch{w.statusCode=404;w.end()}}).listen(0);
-const x=await b.newContext(),w=await x.newPage();await w.goto('http://localhost:'+srv.address().port+'/');await w.evaluate(()=>navigator.serviceWorker.ready);
-srv.close();srv.closeAllConnections();await w.reload();assert.equal(await w.textContent('h1'),'Kochkaskade');
 assert.deepEqual(errs,[]);console.log('ok');await b.close()})().catch(e=>{console.error(e);process.exit(1)})
