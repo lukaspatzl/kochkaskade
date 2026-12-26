@@ -105,7 +105,7 @@ await m.clock.install({time:new Date('2026-01-01T18:00:00')});await m.goto('file
 const M=()=>m.evaluate(()=>{const s=navigator.mediaSession;return[s.metadata?.title,s.metadata?.artist,s.playbackState,!!window.hum&&!hum.paused]}),mat=async h=>{await m.clock.pauseAt(new Date('2026-01-01T'+h));await m.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))};
 assert.deepEqual(await M(),[undefined,undefined,'none',false]);await m.click('#go');
 assert.deepEqual(await M(),['18:08 Zwiebeln anschwitzen fertig','Alles fertig um 18:53','playing',true]);
-assert.ok(await m.evaluate(()=>hum.loop&&hum.duration>5));await m.screenshot({path:process.argv[2]+'/bar.png'});
+assert.ok(await m.evaluate(async()=>{if(!(hum.readyState>0))await new Promise(r=>hum.addEventListener('loadedmetadata',r,{once:true}));return hum.loop&&hum.duration>5}));await m.screenshot({path:process.argv[2]+'/bar.png'});
 await mat('18:08:02');assert.deepEqual(await M(),['Fertig: Zwiebeln anschwitzen, Jetzt starten: Soße köcheln','Pause-Taste schaltet den Alarm aus','playing',true]);
 await m.evaluate(()=>H.pause());assert.equal((await m.evaluate(flat)).alerts.length,0);assert.equal((await m.evaluate(flat)).run.paused,null);
 await m.evaluate(()=>H.pause());assert.ok((await m.evaluate(flat)).run.paused>0);assert.deepEqual((await M()).slice(2),['paused',false]);
