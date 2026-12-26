@@ -1,5 +1,7 @@
 const {chromium}=require('playwright'),assert=require('assert');
-(async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:390,height:844}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+(async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:390,height:844}});const errs=[];
+const gantt=async p=>{await p.click('[data-v=gantt]');await p.waitForTimeout(250)};// das Diagramm zeichnet sich nach dem Einblenden einmal neu
+p.on('pageerror',e=>errs.push(e.message));
 await p.clock.install({time:new Date('2026-01-01T17:00:00')});
 await p.route(/fonts\.g/,r=>r.abort());
 await p.goto('file://'+__dirname+'/index.html');
@@ -10,6 +12,11 @@ await p.clock.pauseAt(new Date('2026-01-01T17:00:01'));
 await p.screenshot({path:process.argv[2]+'/a.png',fullPage:true});
 assert.equal(await p.textContent('#big'),'53:00');
 await p.click('#go');const t0=1;
+// nächster Schritt groß, Gesamtzeit klein
+const head=()=>p.evaluate(()=>['big','what','next'].map(i=>document.getElementById(i).textContent));
+await el(t0+60);await poke();{const[x,y,z]=await head();assert.equal(x,'7:00');assert.match(y,/ (starten|fertig)$/);assert.match(z,/^Gesamt noch 52:00, alles fertig um 17:53\.$/)}
+await p.screenshot({path:process.argv[2]+'/a2.png'});
+await p.click('#go');assert.equal(await p.textContent('#next'),'Pausiert. Gesamt noch 52:00.');assert.equal(await p.textContent('#big'),'7:00');await p.click('#go');
 await el(t0+481);await poke();assert.equal((await T('b')).began,480);// Ende->Start
 assert.deepEqual((await st()).alerts.map(a=>a.k).sort(),['e','s']);
 await p.screenshot({path:process.argv[2]+'/b.png'});
@@ -50,7 +57,7 @@ const g=await b.newPage({viewport:{width:390,height:1200},hasTouch:true});g.on('
 await g.addInitScript(()=>{localStorage.kochkaskade1??=JSON.stringify({tasks:[{id:'x',name:'Braten',dur:3600,ref:null,my:'s',at:'s',off:0},{id:'y',name:'Knödel',dur:1200,ref:null,my:'s',at:'s',off:0},{id:'z',name:'Salat',dur:300,ref:null,my:'s',at:'s',off:0}],run:null,alerts:[],tone:'gong',vol:.5,awake:false})});
 await g.goto('file://'+__dirname+'/index.html');const R=()=>g.evaluate(flat),of=async id=>{const t=(await R()).tasks.find(t=>t.id===id);return[t.ref,t.at,t.my,t.off]};
 assert.equal(await g.textContent('#rs option'),'Mein Rezept');assert.equal(await g.inputValue('#tone'),'gong');
-await g.click('[data-v=gantt]');
+await gantt(g);
 const c=async(id,w)=>{const r=await g.locator(`.pt[data-p=${id}][data-w=${w}] circle`).boundingBox();return[r.x+8,r.y+8]};
 const pull=async(a,z)=>{await g.mouse.move(...a);await g.mouse.down();await g.mouse.move((a[0]+z[0])/2,(a[1]+z[1])/2);await g.mouse.move(...z);await g.mouse.up()};
 await pull(await c('x','e'),await c('y','e'));assert.deepEqual(await of('y'),['x','e','e',0]);
@@ -71,7 +78,7 @@ await g.click('#redit');await g.click('#rdel');assert.equal((await R()).recipes.
 await g.click('#go');assert.ok(await g.isDisabled('#rs'));assert.ok(await g.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 await g.click('#reset');await g.click('#toast button');assert.ok((await R()).run);await g.click('#reset');
 await g.selectOption('#rs',{index:0});
-const d=await b.newPage({viewport:{width:900,height:900},colorScheme:'dark'});d.on('pageerror',e=>errs.push(e.message));await d.route(/fonts\.g/,r=>r.abort());await d.goto('file://'+__dirname+'/index.html');await d.click('[data-v=gantt]');await d.screenshot({path:process.argv[2]+'/g.png'});
+const d=await b.newPage({viewport:{width:900,height:900},colorScheme:'dark'});d.on('pageerror',e=>errs.push(e.message));await d.route(/fonts\.g/,r=>r.abort());await d.goto('file://'+__dirname+'/index.html');await gantt(d);await d.screenshot({path:process.argv[2]+'/g.png'});
 // Ende des Kochvorgangs
 const n=await b.newPage({viewport:{width:390,height:1200}});n.on('pageerror',e=>errs.push(e.message));await n.route(/fonts\.g/,r=>r.abort());
 await n.clock.install({time:new Date('2026-01-01T18:00:00')});await n.goto('file://'+__dirname+'/index.html');await n.clock.pauseAt(new Date('2026-01-01T18:00:01'));
@@ -81,7 +88,7 @@ await n.click('#f .main');const id=(await N()).tasks.at(-1).id,st2=()=>n.textCon
 assert.equal(await n.textContent('#big'),'53:00');assert.equal(await st2(),'43:00 bis 53:00 im Ablauf');
 await n.click('li[data-id=b] .t');await n.fill('#fm','50');await n.click('#f .main');assert.equal(await st2(),'48:00 bis 58:00 im Ablauf');// folgt dem letzten Timer
 await n.fill('#goal','20:00');assert.equal(await st2(),'19:50 bis 20:00');
-await n.click('[data-v=gantt]');const nc=async(i,w)=>{const r=await n.locator(`.pt[data-p="${i}"][data-w=${w}] circle`).boundingBox();return[r.x+8,r.y+8]};
+await gantt(n);const nc=async(i,w)=>{const r=await n.locator(`.pt[data-p="${i}"][data-w=${w}] circle`).boundingBox();return[r.x+8,r.y+8]};
 await n.screenshot({path:process.argv[2]+'/h.png'});
 const a1=await nc('e','e'),a2=await nc('$end','e');await n.mouse.move(...a1);await n.mouse.down();await n.mouse.move(a1[0]+20,a1[1]+20);await n.mouse.move(...a2);await n.mouse.up();
 assert.deepEqual([(await nt('e')).ref,(await nt('e')).my],['$end','e']);
