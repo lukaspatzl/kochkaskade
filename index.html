@@ -66,7 +66,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
  <div id="big" role="timer">0:00</div><p id="next"></p>
  <div class="row" id="goalrow"><label>Fertig um <input type="time" id="goal"></label><button id="nogoal">Ohne Zielzeit</button></div>
  <div class="row"><button id="go" class="main">Kaskade starten</button><button id="reset">Zurücksetzen</button>
- <label><input type="checkbox" id="awake"> Bildschirm anlassen</label></div>
+ <label><input type="checkbox" id="awake"> Bildschirm anlassen</label><label><input type="checkbox" id="bar"> In Benachrichtigungsleiste halten</label></div>
  <p id="ios" hidden>Installieren: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p>
  <p id="wmsg" role="status" hidden></p><button id="unmute" class="main" hidden>Alarmton wieder einschalten</button>
 </header>
@@ -82,7 +82,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
   <label>Alarmton<select id="tone"><option value="bell">Glocke</option><option value="beep">Piepser</option><option value="clock">Küchenwecker</option><option value="gong">Gong</option></select></label>
   <label>Lautstärke<input type="range" id="vol" min="0.1" max="1" step="0.1"></label>
   <button id="test">Anhören</button></div>
-  <p class="dim">Klingelt bei jedem Start und Ende, bis du den Alarm ausschaltest. Die App muss dafür geöffnet und der Bildschirm an sein.</p></section>
+  <p class="dim">Klingelt bei jedem Start und Ende, bis du den Alarm ausschaltest. Mit „In Benachrichtigungsleiste halten“ läuft die App auch im Hintergrund weiter, solange die Kaskade läuft. Dafür spielt sie einen unhörbaren Ton ab, der Musik aus anderen Apps anhalten kann. Ohne diese Option muss die App geöffnet und der Bildschirm an sein.</p></section>
 </main>
 <div id="alarm" role="alert" hidden><div id="alist"></div><button id="off">Alarm aus</button></div>
 <div id="toast" class="row sp" role="status" hidden><span></span><button>Rückgängig</button></div>
@@ -109,7 +109,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const T=(id,name,min,ref=null,my='s',at='s',off=0)=>({id,name,dur:min*60,ref,my,at,off:off*60});
 const sample=()=>({tasks:[T('a','Zwiebeln anschwitzen',8),T('b','Soße köcheln',45,'a','s','e'),T('d','Nudeln kochen',9,'b','e','e'),T('c','Nudelwasser aufsetzen',12,'d','e','s'),T('e','Tisch decken',5,'d')],
  run:null,alerts:[],tone:'bell',vol:.8,awake:false,goal:"",view:'list',sample:true});
-let S,ctx,desk,lock,want=0,edit,undo,toastT,lastRing=0;
+let S,ctx,hum,desk,lock,want=0,edit,undo,toastT,lastRing=0;
 const cur=()=>S.recipes.find(r=>r.id===S.cur);
 const get=id=>cur().tasks.find(t=>t.id===id);
 const fmt=s=>{s=Math.max(0,Math.ceil(s-.001));const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
@@ -154,7 +154,8 @@ function render(){
  draw();
  $('alarm').hidden=!S.alerts.length;
  $('alist').innerHTML=S.alerts.map(a=>`<div class="row"><p>${a.k==='s'?'Jetzt starten: ':'Fertig: '}${esc(get(a.id)?.name??'')}</p>${a.k==='e'?`<button data-id="${esc(a.id)}">+1 Min.</button>`:''}</div>`).join('');
- $('tone').value=S.tone;$('vol').value=S.vol;$('awake').checked=S.awake;$('goal').value=S.goal??'';
+ hold();
+ $('tone').value=S.tone;$('bar').checked=S.bar!==false;$('vol').value=S.vol;$('awake').checked=S.awake;$('goal').value=S.goal??'';
  paint()}
 
 function paint(){
@@ -196,6 +197,28 @@ function ring(){if(ctx?.state!=='running')return;
   clock(){for(let i=0;i<22;i++)n(i%2?1500:1900,i*.07,.08,'triangle',.9)},
   gong(){n(196,0,2.4,'sine',.6);n(294,0,2,'sine',.3);n(523,0,1.2,'triangle',.2)}})[S.tone]()}
 
+// Benachrichtigungsleiste: Android zeigt sie nur für ein Audioelement ab 5 s Länge und hält die Seite dabei wach.
+// Der Ton (30 Hz, rund -66 dB) ist unhörbar, aber nicht ganz still, weil der Browser Stille nicht als Wiedergabe zählt
+function wav(){const R=8000,N=R*12,d=new DataView(new ArrayBuffer(44+N*2)),w=(o,t)=>[...t].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');d.setUint32(4,36+N*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,R,true);d.setUint32(28,R*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,N*2,true);
+ for(let i=0;i<N;i++)d.setInt16(44+i*2,Math.round(24*Math.sin(2*Math.PI*30*i/R)),true);
+ return URL.createObjectURL(new Blob([d],{type:'audio/wav'}))}
+// force: auch im Hintergrund starten. Sonst nicht, damit die App dort keiner anderen Musik den Ton wegnimmt
+function hold(force){const m=navigator.mediaSession;if(!m||!window.MediaMetadata)return;
+ const r=S.run,on=S.bar!==false&&r&&(S.alerts.length||cur().tasks.some(t=>!t.done));
+ if(!on){if(hum){hum.pause();m.metadata=null;m.playbackState='none';m.setPositionState?.()}return}
+ if(!hum){hum=new Audio(wav());hum.loop=true;
+  m.setActionHandler('play',()=>{if(S.run?.paused!=null)$('go').onclick();hold(true)});
+  m.setActionHandler('pause',()=>{if(S.alerts.length)$('off').onclick();else if(S.run&&S.run.paused==null)$('go').onclick()})}
+ const paused=r.paused!=null,p=plan(),el=now(),at=s=>clock(Date.now()+(s-el)*1e3),end=total(),ev=[];
+ for(const t of cur().tasks){if(t.began==null)ev.push([p[t.id].s,t.name+' starten']);if(!t.done)ev.push([p[t.id].e,t.name+' fertig'])}
+ ev.sort((a,b)=>a[0]-b[0]);const a=S.alerts.map(a=>(a.k==='s'?'Jetzt starten: ':'Fertig: ')+(get(a.id)?.name??''));
+ const title=a.length?a.join(', '):paused?'Pausiert':`${at(ev[0][0])} ${ev[0][1]}`,artist=a.length?'Pause-Taste schaltet den Alarm aus':paused?'Zum Fortsetzen auf Wiedergabe tippen':`Alles fertig um ${at(end)}`;
+ if(m.metadata?.title!==title||m.metadata.artist!==artist)m.metadata=new MediaMetadata({title,artist,album:'Kochkaskade',artwork:[{src:new URL('icon-512.png',location.href).href,sizes:'512x512',type:'image/png'}]});
+ m.playbackState=paused&&!a.length?'paused':'playing';
+ try{m.setPositionState?.(el>=0&&el<end?{duration:end,position:el,playbackRate:1}:{duration:Infinity,position:0})}catch{}
+ if(paused&&!a.length)hum.pause();else if(hum.paused&&(force||!document.hidden))hum.play().catch(()=>{})}
+
 // Bildschirm: erst Wake Lock, sonst unsichtbares Video (manche Rahmen verweigern den Wake Lock)
 async function awake(){const id=++want,m=$('wmsg');
  if(!S.awake){lock?.release().catch(()=>{});lock=null;$('vid')?.remove();m.hidden=true;return}
@@ -207,7 +230,7 @@ async function awake(){const id=++want,m=$('wmsg');
    await $('vid').play();if(id!==want)return;m.textContent='Ersatzmodus: Dein Gerät erlaubt die direkte Sperre hier nicht. Bitte einmal testen und sonst die Displaysperre in den Geräteeinstellungen verlängern.'}
   catch{if(id!==want)return;$('vid')?.remove();m.textContent='Hier nicht möglich. Bitte die Displaysperre in den Geräteeinstellungen verlängern.'}}
  m.hidden=false}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S){awake();if(S.run)unlock();tick()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S){awake();hold();if(S.run)unlock();tick()}});
 
 function changed(){cur().sample=false;anchor();if(S.run)S.run.edit=now();save();render();tick()}
 function undoable(msg,fn){undo=JSON.stringify(S);fn();changed();$('toast').firstChild.textContent=msg;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,8000)}
@@ -226,6 +249,7 @@ $('off').onclick=()=>{S.alerts=[];unlock();save();render()};
 $('alist').onclick=e=>{const i=e.target.dataset.id;if(i)more(get(i))};
 $('unmute').onclick=()=>unlock().then(paint);
 $('awake').onchange=e=>{S.awake=e.target.checked;save();awake()};
+$('bar').onchange=e=>{S.bar=e.target.checked;save();hold()};
 $('tone').onchange=e=>{S.tone=e.target.value;save();unlock().then(ring)};
 $('vol').onchange=e=>{S.vol=+e.target.value;save()};
 $('goal').onchange=e=>{S.goal=e.target.value;save();paint()};
@@ -320,8 +344,8 @@ $('rdel').onclick=()=>{$('rdlg').close();undoable(`„${redit.name}“ gelöscht
 function boot(d){S=d?.recipes||d?.tasks?d:null;if(!S)try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
  if(!S?.recipes&&!S?.tasks)S=sample();
  if(S.tasks){S.recipes=[{id:'r1',name:S.sample?'Nudeln mit Soße':'Mein Rezept',tasks:S.tasks,sample:S.sample}];S.cur='r1';delete S.tasks;delete S.sample}
- render();awake();
- if(S.run)addEventListener('pointerdown',()=>unlock().then(paint),{once:true});
+ $('bar').parentNode.hidden=!navigator.mediaSession;render();awake();
+ if(S.run)addEventListener('pointerdown',()=>{hold();unlock().then(paint)},{once:true});
  try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'])));w.onmessage=tick;w.onerror=()=>setInterval(tick,250)}catch{setInterval(tick,250)}}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
 hot?.ready?hot.ready(boot):boot(hot?.data);
