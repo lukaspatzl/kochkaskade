@@ -22,7 +22,7 @@ assert.equal((await T('e')).began,(await T('d')).began);// Start->Start
 await p.reload();assert.ok((await T('d')).began);
 await p.click('#off');await p.click('#go');await el(t0+9000);await poke();assert.ok(!(await T('d')).done);// Pause
 await p.click('#reset');assert.equal((await T('b')).dur,2700);assert.equal(await p.textContent('#big'),'53:00');
-await p.click('li[data-id=d] .t');assert.deepEqual(await p.$$eval('#fr option',o=>o.map(x=>x.value)),['','a','b']);// keine Zyklen
+await p.click('li[data-id=d] .t');assert.deepEqual(await p.$$eval('#fr option',o=>o.map(x=>x.value)),['','$end','a','b']);// keine Zyklen
 await p.screenshot({path:process.argv[2]+'/c.png'});
 await p.click('#del');assert.equal(await p.textContent('#big'),'53:00');assert.equal((await T('c')).off,1920);
 await p.click('#toast button');assert.equal((await st()).tasks.length,5);
@@ -72,6 +72,28 @@ await g.click('#go');assert.ok(await g.isDisabled('#rs'));assert.ok(await g.eval
 await g.click('#reset');await g.click('#toast button');assert.ok((await R()).run);await g.click('#reset');
 await g.selectOption('#rs',{index:0});
 const d=await b.newPage({viewport:{width:900,height:900},colorScheme:'dark'});d.on('pageerror',e=>errs.push(e.message));await d.route(/fonts\.g/,r=>r.abort());await d.goto('file://'+__dirname+'/index.html');await d.click('[data-v=gantt]');await d.screenshot({path:process.argv[2]+'/g.png'});
+// Ende des Kochvorgangs
+const n=await b.newPage({viewport:{width:390,height:1200}});n.on('pageerror',e=>errs.push(e.message));await n.route(/fonts\.g/,r=>r.abort());
+await n.clock.install({time:new Date('2026-01-01T18:00:00')});await n.goto('file://'+__dirname+'/index.html');await n.clock.pauseAt(new Date('2026-01-01T18:00:01'));
+const N=()=>n.evaluate(flat),nt=async id=>(await N()).tasks.find(t=>t.id===id),at=async h=>{await n.clock.pauseAt(new Date('2026-01-01T'+h));await n.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))};
+await n.click('#add');await n.fill('#fn','Teller wärmen');await n.fill('#fm','10');await n.selectOption('#fr','$end');assert.equal(await n.inputValue('#fy'),'e');
+await n.click('#f .main');const id=(await N()).tasks.at(-1).id,st2=()=>n.textContent(`li[data-id=${id}] .st`);
+assert.equal(await n.textContent('#big'),'53:00');assert.equal(await st2(),'43:00 bis 53:00 im Ablauf');
+await n.click('li[data-id=b] .t');await n.fill('#fm','50');await n.click('#f .main');assert.equal(await st2(),'48:00 bis 58:00 im Ablauf');// folgt dem letzten Timer
+await n.fill('#goal','20:00');assert.equal(await st2(),'19:50 bis 20:00');
+await n.click('[data-v=gantt]');const nc=async(i,w)=>{const r=await n.locator(`.pt[data-p="${i}"][data-w=${w}] circle`).boundingBox();return[r.x+8,r.y+8]};
+await n.screenshot({path:process.argv[2]+'/h.png'});
+const a1=await nc('e','e'),a2=await nc('$end','e');await n.mouse.move(...a1);await n.mouse.down();await n.mouse.move(a1[0]+20,a1[1]+20);await n.mouse.move(...a2);await n.mouse.up();
+assert.deepEqual([(await nt('e')).ref,(await nt('e')).my],['$end','e']);
+await n.click('[data-v=list]');await n.click('#go');await at('19:02:01');await n.click('#off');
+await n.click('li[data-id=a] [data-a=more]');await n.click('li[data-id=a] [data-a=more]');// Verspätung: Zielzeit bleibt
+assert.match(await n.textContent('#next'),/2 Min. nach Ziel/);assert.match(await st2(),/^Startet um 19:50/);
+await n.click('#go');await at('19:20:00');assert.match(await st2(),/^Startet um 19:50/);await n.click('#go');assert.match(await st2(),/^Startet um 19:50/);
+await at('19:51:00');assert.equal(await st2(),'Läuft bis 20:00');
+// ohne Zielzeit verschiebt +1 auch das Ende; nur Ende-Timer allein geht auch
+await n.click('#off');await n.click('#reset');await n.click('#nogoal');await n.click('#go');await n.click('li[data-id=a] [data-a=more]');assert.match(await st2(),/in 49:00/);
+await n.click('#reset');await n.click('#rnew');await n.fill('#rn','Leer');await n.click('#rf .main');await n.click('#add');await n.fill('#fn','Solo');await n.selectOption('#fr','$end');await n.click('#f .main');
+assert.equal(await n.textContent('#big'),'10:00');await n.click('[data-v=gantt]');await n.click('#go');assert.equal(await n.textContent('#big'),'10:00');
 // PWA: installiert Service Worker und lädt offline
 const srv=require('http').createServer((r,w)=>{const f=r.url==='/'?'/index.html':r.url;try{w.setHeader('content-type',{html:'text/html',js:'text/javascript',png:'image/png',webmanifest:'application/manifest+json'}[f.split('.').pop()]);w.end(require('fs').readFileSync(__dirname+f))}catch{w.statusCode=404;w.end()}}).listen(0);
 const x=await b.newContext(),w=await x.newPage();await w.goto('http://localhost:'+srv.address().port+'/');await w.evaluate(()=>navigator.serviceWorker.ready);

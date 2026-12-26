@@ -43,7 +43,7 @@ header label{display:flex;gap:10px;align-items:center;min-height:44px;cursor:poi
 #views button{border-color:var(--line)}#views [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #gantt{overflow-x:auto;margin-top:12px}#gantt svg{display:block;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #gantt text{font-size:15px;font-weight:500;fill:var(--ink);stroke:var(--bg);stroke-width:4px;paint-order:stroke}#gantt .ax{font-size:13px;font-weight:400;fill:var(--dim)}
-.grid{stroke:var(--line)}.bar{fill:var(--bar)}.prog{fill:var(--fill)}.nowl{stroke:var(--ink);stroke-width:2}
+.grid{stroke:var(--line)}.bar{fill:var(--bar)}.prog{fill:var(--fill)}.endl{stroke:var(--fill);stroke-width:2;stroke-dasharray:3 4}.nowl{stroke:var(--ink);stroke-width:2}
 .lnk{fill:none;stroke:var(--ink);stroke-width:2}.hit{fill:none;stroke:transparent;stroke-width:22;pointer-events:stroke}g.l{cursor:pointer}g.l:hover .lnk,g.l:focus-visible .lnk{stroke:var(--fill);stroke-width:4}
 .pt circle{fill:var(--bg);stroke:var(--fill);stroke-width:3}.pt rect{fill:transparent}.pt{cursor:crosshair;touch-action:none}.pt.sel circle,.pt.tgt circle{fill:var(--yel);stroke:var(--ink)}.pt:focus-visible circle{stroke:var(--ink);stroke-width:5}
 #gantt :focus-visible{outline:none;box-shadow:none}.b{cursor:pointer}.b:focus-visible .bar{stroke:var(--ink);stroke-width:3}
@@ -93,7 +93,8 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
  <fieldset><legend>Verknüpfung</legend>
   <label>Verknüpft mit<select id="fr"></select></label>
   <div class="two" id="lk"><label>Dieser Timer<select id="fy"><option value="s">startet</option><option value="e">endet</option></select></label>
-  <label>wenn der andere<select id="fa"><option value="s">startet</option><option value="e">endet</option></select></label></div>
+  <label id="fal">wenn der andere<select id="fa"><option value="s">startet</option><option value="e">endet</option></select></label></div>
+  <p class="dim" id="endh" style="margin:0" hidden>Das Ende ist die Zielzeit, wenn eine gesetzt ist, sonst das Ende des letzten übrigen Timers.</p>
   <div class="two"><label>Versatz (Min.)<input id="fo" type="number" inputmode="decimal" min="0" max="1440" step="any"></label><label>Richtung<select id="fd"><option value="1">später</option><option value="-1">früher</option></select></label></div>
  </fieldset>
  <p id="err" role="alert" hidden style="margin:0;font-weight:500"></p>
@@ -117,23 +118,28 @@ const now=()=>!S.run?0:S.run.paused??(Date.now()-S.run.t0)/1000;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 
 // Start/Ende je Timer in Sekunden ab Kaskadenstart; bereits gestartete Timer (began) stehen fest
-function plan(){
- const calc=z=>{const m={},pos=t=>{if(m[t.id])return m[t.id];
-  const r=t.ref&&get(t.ref);let s=t.began;
-  if(s==null)s=(r?pos(r)[t.at]:z)+t.off-(r&&t.my==='e'?t.dur:0);
-  return m[t.id]={s,e:s+t.dur}};cur().tasks.forEach(pos);return m};
- if(S.run)return calc(S.run.shift);
- return calc(-Math.min(...Object.values(calc(0)).map(p=>p.s)))}
-const shift=()=>{if(S.run)return S.run.shift;const r=cur().tasks.find(t=>!get(t.ref));return r?plan()[r.id].s-r.off:0};
-
+// END: Ende des Kochvorgangs. Läuft die Kaskade mit Zielzeit, ist es die Zielzeit, sonst das Ende des letzten Timers, der nicht selbst am Ende hängt
+const END='$end',name=id=>id===END?'Kochvorgang':get(id)?.name;
+const atEnd=t=>{for(let x=t;x;x=get(x.ref))if(x.ref===END)return true;return false};
+function calc(z){const m={},pos=t=>{if(m[t.id])return m[t.id];
+  const r=get(t.ref),l=r||t.ref===END;let s=t.began;
+  if(s==null)s=(r?pos(r)[t.at]:l?end:z)+t.off-(l&&t.my==='e'?t.dur:0);
+  return m[t.id]={s,e:s+t.dur}};
+ const rest=cur().tasks.filter(t=>!atEnd(t)).map(t=>pos(t).e),last=rest.length?Math.max(...rest):z;
+ const end=S.run?.goal?(S.run.goal-(S.run.paused!=null?Date.now()-S.run.paused*1e3:S.run.t0))/1e3:last;
+ cur().tasks.forEach(pos);
+ return Object.defineProperties(m,{end:{value:end},last:{value:rest.length?last:end}})}
+const shift=()=>S.run?S.run.shift:cur().tasks.length?-Math.min(...Object.values(calc(0)).map(p=>p.s)):0;
+const plan=()=>calc(shift());
 const total=()=>Math.max(0,...Object.values(plan()).map(p=>p.e));
 // nächster Zeitpunkt der Ziel-Uhrzeit: heute, sonst morgen
 const goalAt=()=>{const[h,m]=S.goal.split(':'),d=new Date();d.setHours(h,m,0,0);if(d<=Date.now())d.setDate(d.getDate()+1);return+d};
 // solange noch nichts läuft, folgt der Start der Zielzeit
 function anchor(){const r=S.run;if(!r?.goal||r.paused!=null||cur().tasks.some(t=>t.began!=null))return;
- S.run=null;r.shift=shift();r.t0=r.goal-total()*1e3;S.run=r}
+ S.run=null;r.shift=shift();r.t0=r.goal-plan().end*1e3;S.run=r}
 
 function link(t){const r=get(t.ref),o=t.off?fmt(Math.abs(t.off))+' Min. '+(t.off>0?'nach':'vor')+' ':'';
+ if(t.ref===END)return`${t.my==='s'?'Startet':'Endet'} ${o?o+'Ende':'am Ende'} des Kochvorgangs`;
  if(!r)return o?`Startet ${o}Kaskadenbeginn`:'Startet mit der Kaskade';
  const v=t.my==='s'?'Startet':'Endet',w=t.at==='s'?'Start':'Ende';
  return o?`${v} ${o}${w} von „${r.name}“`:`${v}, wenn „${r.name}“ ${t.at==='s'?'startet':'endet'}`}
@@ -153,7 +159,7 @@ function render(){
 
 function paint(){
  const p=cur().tasks.length?plan():{},el=now(),end=Math.max(0,...Object.values(p).map(x=>x.e)),ev=[],
-  g=!S.run&&S.goal&&cur().tasks.length?goalAt():0,ok=g-end*1e3>=Date.now(),base=ok?g-end*1e3:Date.now()-el*1e3,day=g&&new Date(g).getDate()!==new Date().getDate()?'morgen ':'';
+  g=!S.run&&S.goal&&cur().tasks.length?goalAt():0,ok=g-p.end*1e3>=Date.now(),base=ok?g-p.end*1e3:Date.now()-el*1e3,day=g&&new Date(g).getDate()!==new Date().getDate()?'morgen ':'';
  for(const li of $('list').children){const t=get(li.dataset.id),q=p[t.id],on=t.began!=null&&!t.done;
   const st=t.done?'done':on?'on':'wait';if(li.className!==st)li.className=st;
   li.querySelector('time').textContent=t.done?'Fertig':fmt(on?q.e-el:t.dur);
@@ -165,14 +171,14 @@ function paint(){
   if(t.began==null&&q.s>el)ev.push([q.s,t.name+' starten']);if(!t.done)ev.push([q.e,t.name+' fertig'])}
  ev.sort((a,b)=>a[0]-b[0]);const fin=S.run&&!ev.length;
  $('big').textContent=fin?'Fertig':fmt(el<0?-el:end-el);
- const late=S.run?.goal?Math.round((base+end*1e3-S.run.goal)/6e4):0,slip=late>0?` (${late} Min. nach Ziel)`:'';
+ const late=S.run?.goal?Math.round((base+p.last*1e3-S.run.goal)/6e4):0,slip=late>0?` (${late} Min. nach Ziel)`:'';
  $('next').textContent=!cur().tasks.length?'Noch kein Timer. Füge deinen ersten hinzu.':fin?'Alle Timer sind abgelaufen.':ok?`Für ${day}${clock(g)} um ${clock(base)} anfangen, in ${fmt((base-Date.now())/1e3)}.`:!S.run?(g?`${clock(g)} ist nicht mehr zu schaffen. `:'')+`Jetzt gestartet, ist alles um ${clock(Date.now()+end*1e3)} fertig.`:S.run.paused!=null?'Pausiert.':el<0?`bis zum Start um ${clock(base)}. Alles fertig um ${clock(base+end*1e3)}. App geöffnet lassen.`:`Alles fertig um ${clock(base+end*1e3)}${slip}. In ${fmt(ev[0][0]-el)}: ${ev[0][1]}`;
  paintG(p,el,end);$('goalrow').hidden=!!S.run;$('nogoal').hidden=!S.goal;
  $('go').textContent=ok?`Für ${clock(g)} einplanen`:!S.run?'Kaskade starten':S.run.paused!=null?'Weiter':'Pause';$('go').disabled=!cur().tasks.length||!!fin;
  $('reset').hidden=!S.run;$('unmute').hidden=!S.run||ctx?.state==='running'}
 
 function tick(){
- if(S.run){const el=now();let ch,any;
+ if(S.run&&S.run.paused==null){const el=now();let ch,any;
   do{ch=false;const p=plan();for(const t of cur().tasks){
    if(t.began==null&&p[t.id].s<=el){t.began=Math.max(p[t.id].s,S.run.edit);ch=any=true;if(t.began>.5||S.run.goal)alert_('s',t);break}
    if(t.began!=null&&!t.done&&t.began+t.dur<=el){t.done=ch=any=true;alert_('e',t)}}}while(ch);
@@ -211,7 +217,7 @@ const more=t=>{t.orig??=t.dur;t.dur=Math.max(t.dur,now()-t.began)+60;t.done=fals
 
 $('go').onclick=()=>{unlock();
  if(!S.run){$('toast').hidden=true;S.run={t0:Date.now(),paused:null,shift:shift(),edit:0};
-  if(S.goal&&goalAt()-total()*1e3>=Date.now()){S.run.goal=goalAt();anchor();S.run.edit=now()}
+  if(S.goal&&goalAt()-plan().end*1e3>=Date.now()){S.run.goal=goalAt();anchor();S.run.edit=now()}
   if(desk?.permissions)desk.permissions.request(['notifications']).catch(()=>{})}
  else if(S.run.paused!=null){S.run.t0=Date.now()-S.run.paused*1e3;S.run.paused=null;anchor();S.run.edit=now()}else S.run.paused=now();
  save();render();tick()};
@@ -229,11 +235,11 @@ $('test').onclick=()=>unlock().then(ring);
 const free=(x,p,z)=>Object.assign(x,{ref:null,my:'s',at:'s',off:p[x.id].s-z});
 const dependsOn=(t,id)=>{for(let x=t;x;x=get(x.ref))if(x.id===id)return true};
 function open(t){edit=t;$('dh').textContent=t?'Timer ändern':'Neuer Timer';$('del').hidden=!t;$('err').hidden=true;
- $('fr').innerHTML='<option value="">Beginn der Kaskade</option>'+cur().tasks.filter(x=>!t||!dependsOn(x,t.id)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+ $('fr').innerHTML='<option value="">Beginn der Kaskade</option><option value="$end">Ende des Kochvorgangs</option>'+cur().tasks.filter(x=>!t||!dependsOn(x,t.id)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
  const v=t??{name:'',dur:600,ref:cur().tasks.at(-1)?.id,my:'s',at:'e',off:0};
  $('fn').value=v.name;$('fm').value=v.dur/60|0;$('fs').value=Math.round(v.dur%60);$('fr').value=v.ref??'';$('fy').value=v.my;$('fa').value=v.at;$('fo').value=+(Math.abs(v.off)/60).toFixed(2);$('fd').value=v.off<0?-1:1;
  $('fr').onchange();$('dlg').showModal()}
-$('fr').onchange=()=>$('lk').hidden=!$('fr').value;
+$('fr').onchange=e=>{const v=$('fr').value;$('lk').hidden=!v;$('endh').hidden=v!==END;$('fal').hidden=v===END;if(e&&v===END)$('fy').value='e'};
 $('add').onclick=()=>open();
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=get(b.closest('li').dataset.id);
  if(b.dataset.a==='more')more(t);else if(b.dataset.a==='end'){t.orig??=t.dur;t.dur=Math.max(0,now()-t.began);t.done=true;changed()}else open(t)};
@@ -241,7 +247,7 @@ $('fc').onclick=()=>$('dlg').close();
 $('f').onsubmit=e=>{e.preventDefault();const dur=$('fm').value*60+ +$('fs').value,name=$('fn').value.trim();
  if(!name||!(dur>0)){$('err').textContent=name?'Bitte eine Dauer über 0 eingeben.':'Bitte einen Namen eingeben.';$('err').hidden=false;return}
  const t=edit??{id:'t'+Date.now()},was=t.dur;if(!edit)cur().tasks.push(t);
- Object.assign(t,{name,dur:was&&dur===Math.floor(was/60)*60+Math.round(was%60)?was:dur,ref:$('fr').value||null,my:$('fy').value,at:$('fa').value,off:$('fo').value*60*$('fd').value});
+ Object.assign(t,{name,dur:was&&dur===Math.floor(was/60)*60+Math.round(was%60)?was:dur,ref:$('fr').value||null,my:$('fy').value,at:$('fr').value===END?'e':$('fa').value,off:$('fo').value*60*$('fd').value});
  if(t.dur!==was){delete t.orig;if(t.done&&t.began+t.dur>now())t.done=false}
  $('dlg').close();changed()};
 $('del').onclick=()=>{const t=edit;$('dlg').close();undoable(`„${t.name}“ gelöscht`,()=>{
@@ -252,44 +258,46 @@ $('del').onclick=()=>{const t=edit;$('dlg').close();undoable(`„${t.name}“ ge
 // Diagramm: Punkte an den Balkenenden, Pfeil vom Auslöser zum abhängigen Timer
 const RH=68,TOP=30,PAD=46;let sel=null,drag=null,G={};
 const X=s=>PAD+s*G.k,py=i=>TOP+i*RH+44;
-const pt=(id,w)=>{const i=cur().tasks.findIndex(t=>t.id===id),q=G.p[id];return[X(q[w])+(w==='s'?-14:14),py(i)]};
+const pt=(id,w)=>{if(id===END)return[X(G.p.end)+14,py(cur().tasks.length)-8];const i=cur().tasks.findIndex(t=>t.id===id),q=G.p[id];return[X(q[w])+(w==='s'?-14:14),py(i)]};
 const curve=(a,wa,b,wb)=>{const d=w=>w==='s'?-28:28;return`M${a[0]} ${a[1]}C${a[0]+d(wa)} ${a[1]} ${b[0]+(wb?d(wb):0)} ${b[1]} ${b[0]} ${b[1]}`};
 const word=w=>w==='s'?'Start':'Ende';
-function say(m){$('ghint').textContent=m??(sel?`${word(sel.w)} von „${get(sel.id).name}“ gewählt. Jetzt den Punkt des Timers antippen, der davon abhängen soll.`:cur().tasks.length<2?'Lege mindestens zwei Timer an, um sie zu verknüpfen.':'Zum Verknüpfen von einem Punkt zum Punkt eines anderen Timers ziehen oder beide nacheinander antippen. Der zweite richtet sich nach dem ersten. Pfeil antippen löst die Verknüpfung, Balken antippen ändert den Timer.')}
+function say(m){$('ghint').textContent=m??(sel?`${word(sel.w)} von „${name(sel.id)}“ gewählt. Jetzt den Punkt des Timers antippen, der davon abhängen soll.`:'Zum Verknüpfen von einem Punkt zum Punkt eines anderen Timers ziehen oder beide nacheinander antippen. Der zweite richtet sich nach dem ersten. Pfeil antippen löst die Verknüpfung, Balken antippen ändert den Timer.')}
 function draw(){const box=$('gantt');if(box.hidden)return;drag=null;const T=cur().tasks,foc=box.contains(document.activeElement)&&document.activeElement.dataset.f;
  if(!T.length){box.innerHTML='';say();return}
- if(sel&&!get(sel.id))sel=null;
- const p=plan(),end=total(),W=Math.max(box.clientWidth,2*PAD+end/60*2.5),H=TOP+T.length*RH+8;G={p,end,W,k:(W-2*PAD)/end};
+ if(sel&&!name(sel.id))sel=null;
+ const p=plan(),end=Math.max(total(),p.end),W=Math.max(box.clientWidth,2*PAD+end/60*2.5),H=TOP+T.length*RH+60;G={p,end,W,k:(W-2*PAD)/end};
  const step=[1,2,5,10,15,30,60,120,240,480].find(m=>m*60*G.k>=52)??1440;let o='';
  for(let m=0;m*60<=end;m+=step)o+=`<line class="grid" x1="${X(m*60)}" x2="${X(m*60)}" y1="22" y2="${H}"/><text class="ax" x="${X(m*60)}" y="15" text-anchor="middle">${m}${m?'':' Min.'}</text>`;
  T.forEach((t,i)=>{const q=p[t.id],y=py(i);
   o+=`<g class="b" data-id="${esc(t.id)}" data-f="b${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.name)} ändern. ${esc(link(t))}"><rect x="${X(q.s)}" y="${y-22}" width="${Math.max(4,t.dur*G.k)}" height="44" fill="transparent"/><rect class="bar" x="${X(q.s)}" y="${y-12}" width="${Math.max(4,t.dur*G.k)}" height="24" rx="5"/><rect class="prog" x="${X(q.s)}" y="${y-12}" width="0" height="24" rx="5"/></g>`});
- T.forEach(t=>{if(!get(t.ref))return;const e=pt(t.id,t.my);e[0]+=t.my==='s'?-9:9;const d=curve(pt(t.ref,t.at),t.at,e,t.my);
+ T.forEach(t=>{if(!name(t.ref))return;const e=pt(t.id,t.my);e[0]+=t.my==='s'?-9:9;const d=curve(pt(t.ref,t.at),t.at,e,t.my);
   o+=`<g class="l" data-l="${esc(t.id)}" data-f="l${esc(t.id)}" tabindex="0" role="button" aria-label="Verknüpfung lösen: ${esc(t.name)} ${esc(link(t))}"><path class="hit" d="${d}"/><path class="lnk" d="${d}" marker-end="url(#ah)"/></g>`});
  T.forEach((t,i)=>{const q=p[t.id],left=X((q.s+q.e)/2)<W/2;o+=`<text x="${left?X(q.s):X(q.e)}" y="${py(i)-19}" text-anchor="${left?'start':'end'}" pointer-events="none">${esc(t.name.length>28?t.name.slice(0,27)+'…':t.name)} · ${fmt(t.dur)}</text>`;
   for(const w of['s','e']){const[x,y]=pt(t.id,w);o+=`<g class="pt${sel?.id===t.id&&sel.w===w?' sel':''}" data-p="${esc(t.id)}" data-w="${w}" data-f="${w}${esc(t.id)}" tabindex="0" role="button" aria-label="${word(w)} von ${esc(t.name)} verknüpfen"><rect x="${w==='s'?x-24:x-12}" y="${y-22}" width="36" height="44"/><circle cx="${x}" cy="${y}" r="8"/></g>`}});
+ {const[x,y]=pt(END),lx=X(p.end);o+=`<line class="endl" x1="${lx}" x2="${lx}" y1="22" y2="${H}"/><text x="${lx-8}" y="${y+5}" text-anchor="${lx<200?'start':'end'}" ${lx<200?'dx="40"':''} pointer-events="none">Ende des Kochvorgangs</text><g class="pt${sel?.id===END?' sel':''}" data-p="${END}" data-w="e" data-f="end" tabindex="0" role="button" aria-label="Ende des Kochvorgangs verknüpfen"><rect x="${x-14}" y="${y-22}" width="44" height="44"/><circle cx="${x}" cy="${y}" r="8"/></g>`}
  box.innerHTML=`<svg width="${W}" height="${H}"><defs><marker id="ah" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>${o}<line class="nowl" y1="22" y2="${H}" visibility="hidden" pointer-events="none"/><path class="tmp"/></svg>`;
  if(foc)[...box.querySelectorAll('[data-f]')].find(e=>e.dataset.f===foc)?.focus({preventScroll:true});say()}
 function paintG(p,el,end){if($('gantt').hidden||!G.p)return;
  for(const g of $('gantt').querySelectorAll('.b')){const t=get(g.dataset.id);g.lastChild.setAttribute('width',(t.done?t.dur:t.began!=null?Math.min(t.dur,el-t.began):0)*G.k)}
  const n=$('gantt').querySelector('.nowl');if(n){const on=S.run&&el>=0&&el<end;n.setAttribute('visibility',on?'visible':'hidden');if(on){n.setAttribute('x1',X(el));n.setAttribute('x2',X(el))}}}
-function connect(a,b){sel=null;const x=get(b.id),r=get(a.id);
- const no=x.began!=null?`„${x.name}“ läuft schon und lässt sich nicht mehr verknüpfen.`:dependsOn(r,x.id)?`Geht nicht: „${r.name}“ hängt schon von „${x.name}“ ab.`:'';
+// aufs Ende gezogen heißt: der Timer hängt am Ende
+function connect(a,b){sel=null;if(b.id===END)[a,b]=[b,a];const x=get(b.id),r=get(a.id);
+ const no=x.began!=null?`„${x.name}“ läuft schon und lässt sich nicht mehr verknüpfen.`:r&&dependsOn(r,x.id)?`Geht nicht: „${r.name}“ hängt schon von „${x.name}“ ab.`:'';
  if(no){draw();say(no);return}
- undoable('Verknüpft',()=>Object.assign(x,{ref:r.id,at:a.w,my:b.w,off:0}));say(`„${x.name}“: ${link(x)}.`)}
+ undoable('Verknüpft',()=>Object.assign(x,{ref:a.id,at:a.w,my:b.w,off:0}));say(`„${x.name}“: ${link(x)}.`)}
 function tap(h){if(sel&&sel.id!==h.id)connect(sel,h);else{sel=sel?.w===h.w?null:h;draw()}}
 function act(e){const l=e.closest('.l'),b=e.closest('.b');
  if(l){const x=get(l.dataset.l);undoable('Verknüpfung gelöst',()=>free(x,plan(),shift()))}else if(b){sel=null;open(get(b.dataset.id))}}
 {const box=$('gantt'),pos=e=>{const r=box.firstChild.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
  // Ziel ist die ganze Zeile, das nähere Balkenende zählt
- const over=([x,y])=>{const i=Math.floor((y-TOP)/RH),t=cur().tasks[i];if(!t||t.id===drag.h.id||x<0||x>G.W)return null;return{id:t.id,w:Math.abs(x-pt(t.id,'s')[0])<=Math.abs(x-pt(t.id,'e')[0])?'s':'e'}};
+ const over=([x,y])=>{const i=Math.floor((y-TOP)/RH),t=cur().tasks[i];if(i===cur().tasks.length&&drag.h.id!==END)return{id:END,w:'e'};if(!t||t.id===drag.h.id||x<0||x>G.W)return null;return{id:t.id,w:Math.abs(x-pt(t.id,'s')[0])<=Math.abs(x-pt(t.id,'e')[0])?'s':'e'}};
  const mark=h=>{for(const g of box.querySelectorAll('.pt'))g.classList.toggle('tgt',g.dataset.p===h?.id&&g.dataset.w===h?.w)};
  box.addEventListener('touchstart',e=>{if(e.target.closest('.pt'))e.preventDefault()},{passive:false});
  box.addEventListener('pointerdown',e=>{const g=e.target.closest('.pt');if(!g||e.button||drag)return;e.preventDefault();
   drag={h:{id:g.dataset.p,w:g.dataset.w},x:e.clientX,y:e.clientY,pid:e.pointerId};box.setPointerCapture(e.pointerId)});
  box.addEventListener('pointermove',e=>{if(e.pointerId!==drag?.pid)return;if(!drag.on&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;
   drag.on=true;const q=pos(e),h=over(q);mark(h);box.querySelector('.tmp').setAttribute('d',curve(pt(drag.h.id,drag.h.w),drag.h.w,h?pt(h.id,h.w):q,h?.w));
-  if(h)$('ghint').textContent=`„${get(h.id).name}“ ${h.w==='s'?'startet':'endet'}, wenn „${get(drag.h.id).name}“ ${drag.h.w==='s'?'startet':'endet'}.`;else say()});
+  if(h){const[f,t]=h.id===END?[h,drag.h]:[drag.h,h];$('ghint').textContent=`„${name(t.id)}“ ${t.w==='s'?'startet':'endet'}, wenn „${name(f.id)}“ ${f.w==='s'?'startet':'endet'}.`}else say()});
  box.addEventListener('pointerup',e=>{if(e.pointerId!==drag?.pid)return;const d=drag,h=d.on&&over(pos(e));drag=null;
   if(!d.on)tap(d.h);else if(h)connect(d.h,h);else{sel=null;draw()}});
  box.addEventListener('pointercancel',e=>{if(e.pointerId===drag?.pid){drag=null;draw()}});
