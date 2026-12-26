@@ -143,7 +143,7 @@ const v=await b.newPage({viewport:{width:390,height:1000}});v.on('pageerror',e=>
 await v.clock.install({time:new Date('2026-01-01T18:00:00')});await v.goto('file://'+__dirname+'/index.html');await v.clock.pauseAt(new Date('2026-01-01T18:00:01'));
 const V=()=>v.evaluate(flat),vs=id=>v.textContent(`li[data-id=${id}] .st`),vat=async h=>{await v.clock.pauseAt(new Date('2026-01-01T'+h));await v.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))},
  by=async(...m)=>{await v.click('#move');for(const x of m)await v.click(`[data-m="${x}"]`)},ok=()=>v.click('#mok'),recipe=async()=>(await V()).tasks.map(({id,dur,ref,my,at,off})=>({id,dur,ref,my,at,off}));
-assert.ok(await v.isHidden('#move'));await v.click('#go');const orig=await recipe();await vat('18:02:01');
+assert.ok(await v.isHidden('#move'));await v.click('#go');const orig=await recipe(),T2=async id=>(await V()).tasks.find(t=>t.id===id);await vat('18:02:01');
 await v.click('#move');assert.ok(await v.isDisabled('[data-m="-1"]'));assert.match(await v.textContent('#mlim'),/„Soße köcheln“ wartet auf das Ende von „Zwiebeln anschwitzen“/);
 await v.click('[data-m="30"]');assert.equal(await v.textContent('#me'),'Alles fertig um 19:23 statt 18:53.');assert.match(await v.textContent('#mfix'),/„Zwiebeln anschwitzen“ läuft schon und bleibt/);
 await v.screenshot({path:process.argv[2]+'/move.png'});await ok();
@@ -173,5 +173,22 @@ await v.click('#reset');assert.equal(await v.inputValue('#goal'),'21:00');
 // ohne Zielzeit rückt auch das Ende mit, wenn sonst nur noch Laufendes da ist
 await v.click('#nogoal');await v.click('#rnew');await v.fill('#rn','Braten');await v.click('#rf .main');await v.click('#add');await v.fill('#fn','Braten');await v.fill('#fm','60');await v.click('#f .main');await vat('19:53:01');await v.click('#add');await v.fill('#fn','Teller');await v.selectOption('#fr','$end');await v.click('#f .main');
 const te2=(await V()).tasks.at(-1).id;await v.click('#go');const m0=+(await vs(te2)).match(/in (\d+)/)[1];await by(5);await ok();assert.equal(+(await vs(te2)).match(/in (\d+)/)[1],m0+5);await by(-15);await ok();assert.equal(+(await vs(te2)).match(/in (\d+)/)[1],m0-10);
+assert.ok(await v.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+// Gestarteter, aber noch nicht begonnener Timer rückt in den verschobenen Plan zurück
+await v.click('#reset');await v.selectOption('#rs',{index:0});await v.click('#go');const hhmm=async(id,re=/um (\d+):(\d+)/)=>{const x=(await vs(id)).match(re);return x[1]*60+ +x[2]},b0=await hhmm('b');
+await by(30);await ok();assert.equal(await hhmm('b'),b0+30);await v.click('li[data-id=a] [data-a=more]');
+await v.click('li[data-id=a] [data-a=back]');assert.equal(await v.textContent('#mt'),'Zurück in den Plan');assert.match(await v.textContent('#me'),/„Zwiebeln anschwitzen“ startet um/);await v.screenshot({path:process.argv[2]+'/back.png'});await ok();
+assert.equal(await hhmm('a'),b0+30-8);assert.equal(await hhmm('b'),b0+30);assert.equal((await T2('a')).began,undefined);assert.equal((await T2('a')).dur,480);
+await v.click('#toast button');assert.match(await vs('a'),/^Läuft bis/);
+// ohne vorherige Verschiebung: mindestens bis jetzt nach hinten, auch wenn er inzwischen abgelaufen ist
+await v.click('#reset');await v.click('#go');const t1=await v.evaluate(()=>Date.now());await v.clock.pauseAt(new Date(t1+9*6e4));await v.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await v.click('#off');assert.equal(await v.textContent('li[data-id=a] time'),'Fertig');
+await v.click('li[data-id=a] [data-a=back]');assert.equal(await v.textContent('#mt'),'9 Min. später');assert.match(await v.textContent('#mfix'),/„Soße köcheln“ läuft schon/);await v.check('#mbk [data-id=b]');await v.click('[data-m="5"]');await ok();
+{const a=await hhmm('a');assert.equal(await hhmm('b'),a+8);assert.match(await vs('a'),/in 5:00$/)}
+await v.clock.pauseAt(new Date(t1+14*6e4+1000));await v.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));assert.deepEqual((await V()).alerts,[{k:'s',id:'a'}]);await v.click('#off');
+await v.click('#reset');assert.deepEqual((await recipe()).slice(0,5),orig);
+// mit Zielzeit, erster Timer noch nicht begonnen: alles samt Ziel rückt nach hinten
+{const d=new Date(await v.evaluate(()=>Date.now())+60*6e4),z=x=>String(x).padStart(2,'0');await v.fill('#goal',z(d.getHours())+':'+z(d.getMinutes()));await v.click('#go');await v.clock.pauseAt(new Date(d.getTime()-50*6e4));await v.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await v.click('#off');
+await v.click('li[data-id=a] [data-a=back]');await v.click('[data-m="5"]');const [mt]=await v.$$eval('#mt',x=>x.map(y=>y.textContent)),n=+mt.match(/\d+/)[0];assert.ok(n>5);await ok();const e=new Date(d.getTime()+n*6e4);
+assert.match(await v.textContent('#next'),new RegExp('^bis zum Start um .*Alles fertig um '+e.toTimeString().slice(0,5)));assert.deepEqual((await V()).alerts,[]);assert.ok((await V()).tasks.every(t=>t.began==null))}
 assert.ok(await v.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 assert.deepEqual(errs,[]);console.log('ok');await b.close()})().catch(e=>{console.error(e);process.exit(1)})

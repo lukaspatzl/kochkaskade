@@ -56,7 +56,7 @@ dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:m
 dialog::backdrop{background:#2b1215b0}
 form{display:grid;gap:14px}form label,section label{display:grid;gap:4px;font-weight:500}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:700;padding:0 0 8px}
-#mby{grid-template-columns:repeat(3,minmax(0,1fr))}#mby button{border-color:var(--line);padding-inline:4px}#mdlg p{margin:0}#mt{font-size:22px;font-weight:700}
+#mby{grid-template-columns:repeat(3,minmax(0,1fr))}#mby button{border-color:var(--line);padding-inline:4px}#mdlg p{margin:0}#mbk label{display:flex;gap:10px;align-items:center;min-height:44px;overflow-wrap:anywhere;cursor:pointer}#mt{font-size:22px;font-weight:700}
 #alarm{position:fixed;inset:auto 0 0;background:var(--yel);color:#2b1215;padding:18px max(16px,calc(50vw - 480px)) max(18px,env(safe-area-inset-bottom));z-index:3;box-shadow:0 -4px 24px #0005}
 #alarm p{font-size:22px;font-weight:700;margin:0;flex:1 1 180px;overflow-wrap:anywhere}#alarm div{margin-bottom:10px}
 #off{width:100%;background:#2b1215;color:#fff;border-color:#2b1215;min-height:60px;font-size:20px}
@@ -109,7 +109,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
 <dialog id="mdlg" aria-labelledby="mh"><form id="mf"><h2 id="mh">Kaskade verschieben</h2>
  <div role="status"><p id="mt"></p><p id="me"></p></div>
  <div class="two" id="mby" role="group" aria-label="Minuten"><button type="button" data-m="5">+5 Min.</button><button type="button" data-m="15">+15 Min.</button><button type="button" data-m="30">+30 Min.</button><button type="button" data-m="-1">−1 Min.</button><button type="button" data-m="-5">−5 Min.</button><button type="button" data-m="-15">−15 Min.</button></div>
- <p class="dim" id="mfix"></p><p class="dim" id="mlim"></p>
+ <p class="dim" id="mfix"></p><div id="mbk"></div><p class="dim" id="mlim"></p>
  <div class="row"><button class="main" id="mok">Verschieben</button><button type="button" id="mc">Abbrechen</button></div></form></dialog>
 <script>{
 const $=i=>document.getElementById(i),KEY='kochkaskade1';
@@ -158,7 +158,7 @@ function link(t){const r=get(t.ref),o=t.off?fmt(Math.abs(t.off))+' Min. '+(t.off
  return o?`${v} ${o}${w} von „${r.name}“`:`${v}, wenn „${r.name}“ ${t.at==='s'?'startet':'endet'}`}
 
 function render(){
- $('list').innerHTML=cur().tasks.map(t=>`<li data-id="${esc(t.id)}"><button class="t"><b>${esc(t.name)}</b><small>${esc(link(t))}</small><small class="st"></small><time></time></button><div class="track"><i><i></i></i><u hidden></u></div><div class="act row" hidden><button data-a="more">+1 Min.</button><button data-a="end">Jetzt fertig</button></div></li>`).join('');
+ $('list').innerHTML=cur().tasks.map(t=>`<li data-id="${esc(t.id)}"><button class="t"><b>${esc(t.name)}</b><small>${esc(link(t))}</small><small class="st"></small><time></time></button><div class="track"><i><i></i></i><u hidden></u></div><div class="act row" hidden><button data-a="more">+1 Min.</button><button data-a="end">Jetzt fertig</button><button data-a="back">Noch nicht begonnen</button></div></li>`).join('');
  $('hint').hidden=!cur().sample||S.view==='gantt';
  $('list').hidden=S.view==='gantt';$('gantt').hidden=$('ghint').hidden=S.view!=='gantt';
  for(const b of $('views').children)b.ariaPressed=String(b.dataset.v===(S.view??'list'));
@@ -181,7 +181,7 @@ function paint(){
   const b=li.querySelector('.track i'),u=li.querySelector('u');b.style.left=q.s/end*100+'%';b.style.width=t.dur/end*100+'%';
   b.firstChild.style.width=(t.done?100:on?Math.min(100,(el-q.s)/t.dur*100):0)+'%';
   u.hidden=!S.run||el<0||el>=end;u.style.left=el/end*100+'%';
-  li.querySelector('.act').hidden=!on;
+  const act=li.querySelector('.act');act.hidden=!on&&!t.done;act.children[0].hidden=act.children[1].hidden=!on;
   if(t.began==null&&q.s>el)ev.push([q.s,t.name+' starten']);if(!t.done)ev.push([q.e,t.name+' fertig'])}
  ev.sort((a,b)=>a[0]-b[0]);const fin=S.run&&!ev.length;
  // Läuft die Kaskade, steht der nächste Schritt groß und die Gesamtzeit klein darunter
@@ -260,27 +260,35 @@ $('go').onclick=()=>{unlock();
  else if(S.run.paused!=null){S.run.t0=Date.now()-S.run.paused*1e3;S.run.paused=null;anchor();S.run.edit=now()}else S.run.paused=now();
  save();render();tick()};
 $('reset').onclick=()=>undoable('Kaskade zurückgesetzt',()=>{S.run=null;S.alerts=[];for(const t of cur().tasks){t.dur=t.orig??t.dur;delete t.orig;delete t.began;delete t.done;delete t.late;delete t.skip}});
-// Ganze Kaskade verschieben: laufende und fertige Timer bleiben, alles Übrige wandert gemeinsam
-let mv=0;
-const slide=s=>{S.run.late=(S.run.late||0)+s;if(S.run.goal)S.run.goal+=s*1e3};
-// Wie viele ganze Minuten geht es nach vorne? Nichts startet vor jetzt, und was auf das Ende eines laufenden Timers wartet, startet nicht davor
+// Ganze Kaskade verschieben: laufende und fertige Timer bleiben, alles Übrige wandert gemeinsam.
+// Angehakte (back) gelten als noch nicht begonnen und rücken an ihren Platz im verschobenen Plan zurück
+let mv=0,back=new Set(),mlist;
+function slide(m){for(const t of cur().tasks)if(back.has(t.id)&&t.began!=null){t.dur=t.orig??t.dur;delete t.orig;delete t.began;delete t.done;delete t.late;S.alerts=S.alerts.filter(a=>a.id!==t.id)}
+ S.run.late=(S.run.late||0)+m*60;if(S.run.goal)S.run.goal+=m*6e4;anchor()}
+// Ergebnis der Verschiebung an einer Kopie ausrechnen
+const sim=(m,fn)=>{const keep=S;S=JSON.parse(JSON.stringify(S));try{slide(m);return fn()}finally{S=keep}};
+// Wie viele ganze Minuten geht es nach vorne (negativ: so viel muss es mindestens nach hinten)? Nichts startet vor jetzt, und was auf das Ende eines laufenden Timers wartet, startet nicht davor
 function room(){const p=plan(),el=now();let sec=Infinity,why='';
  for(const t of cur().tasks){if(t.began!=null)continue;const r=get(t.ref),a=p[t.id].s-el;if(a<sec){sec=a;why=`„${t.name}“ würde sonst schon in der Vergangenheit starten.`}
   if(r&&r.began!=null&&!r.done&&t.my==='s'&&t.at==='e'){const b=lag(t)-(t.skip??lag(r));if(b<sec){sec=b;why=`„${t.name}“ wartet auf das Ende von „${r.name}“.`}}}
- return{min:Math.max(0,Math.floor((sec+.01)/60)),why}}
+ return{left:sec<Infinity,min:Math.floor((sec+.01)/60),why}}
 const span=m=>`${Math.abs(m)} Min. ${m>0?'später':'früher'}`;
-function preview(){const T=cur().tasks,left=T.some(t=>t.began==null),{min,why}=room(),fin=()=>clock(Date.now()+(total()-now())*1e3);
- if(!left)mv=0;else if(mv<-min)mv=-min;
- const a=fin();slide(mv*60);const b=fin();slide(-mv*60);
- const on=T.filter(t=>t.began!=null&&!t.done).map(t=>`„${t.name}“`),txt=(i,s)=>{if($(i).textContent!==s)$(i).textContent=s};
- txt('mt',mv?span(mv):'Noch nicht verschoben');txt('me',a===b?`Alles fertig um ${a}.`:`Alles fertig um ${b} statt ${a}.`);
+const starts=()=>{const p=plan(),el=now();return cur().tasks.filter(t=>back.has(t.id)).map(t=>`„${t.name}“ startet um ${clock(Date.now()+(p[t.id].s-el)*1e3)}.`).join(' ')};
+function preview(){const T=cur().tasks,{left,min,why}=sim(0,room),fin=()=>clock(Date.now()+(total()-now())*1e3);
+ if(!left)mv=0;else if(mv<-min&&(min>=0||back.size))mv=-min;
+ const a=fin(),b=sim(mv,fin),run=T.filter(t=>t.began!=null&&!t.done),on=run.filter(t=>!back.has(t.id)).map(t=>`„${t.name}“`),txt=(i,s)=>{if($(i).textContent!==s)$(i).textContent=s};
+ txt('mt',mv?span(mv):back.size?'Zurück in den Plan':'Noch nicht verschoben');txt('mok',mv?'Verschieben':'Übernehmen');txt('me',(a===b?`Alles fertig um ${a}.`:`Alles fertig um ${b} statt ${a}.`)+(back.size?' '+sim(mv,starts):''));
  txt('mfix',!left?'Alle Timer laufen schon oder sind fertig. Einen laufenden Timer verlängerst du mit „+1 Min.“.':on.length?`${on.join(', ')} ${on.length>1?'laufen':'läuft'} schon und ${on.length>1?'bleiben':'bleibt'} unverändert. Alles Weitere verschiebt sich.`:'');
  txt('mlim',left&&mv<=-min?`Weiter nach vorne geht nicht: ${why}`:'');
- for(const x of $('mby').children)x.disabled=!left||+x.dataset.m<0&&mv<=-min;$('mok').disabled=!mv}
-$('move').onclick=()=>{mv=0;preview();$('mdlg').showModal()};
+ const html=T.filter(t=>t.began!=null&&(!t.done||back.has(t.id))).map(t=>`<label><input type="checkbox" data-id="${esc(t.id)}"${back.has(t.id)?' checked':''}> „${esc(t.name)}“ noch nicht begonnen</label>`).join('');
+ if(html!==mlist)$('mbk').innerHTML=mlist=html;
+ for(const x of $('mby').children)x.disabled=!left||+x.dataset.m<0&&mv<=-min;$('mok').disabled=!mv&&!back.size}
+const openMove=id=>{mv=0;mlist=null;back=new Set(id?[id]:[]);preview();$('mdlg').showModal()};
+$('move').onclick=()=>openMove();
+$('mbk').onchange=e=>{const i=e.target.dataset.id;back.has(i)?back.delete(i):back.add(i);mlist=null;preview();[...$('mbk').querySelectorAll('input')].find(x=>x.dataset.id===i)?.focus()};
 $('mby').onclick=e=>{const m=+e.target.dataset.m;if(m){mv+=m;preview()}};
 $('mc').onclick=()=>$('mdlg').close();
-$('mf').onsubmit=e=>{e.preventDefault();preview();const m=mv;$('mdlg').close();if(m)undoable(`${span(m)}: Kaskade verschoben`,()=>slide(m*60))};
+$('mf').onsubmit=e=>{e.preventDefault();preview();const m=mv;$('mdlg').close();if(m||back.size)undoable(m?`${span(m)}: Kaskade verschoben`:sim(0,starts),()=>slide(m))};
 $('off').onclick=()=>{S.alerts=[];unlock();save();render()};
 $('alist').onclick=e=>{const i=e.target.dataset.id;if(i)more(get(i))};
 $('unmute').onclick=()=>unlock().then(paint);
@@ -307,7 +315,7 @@ $('fr').onchange=e=>{const v=$('fr').value;$('lk').hidden=!v;$('endh').hidden=v!
  $('fy').value=r.at;$('fa').value=r.my;$('fo').value=+(Math.abs(r.off)/60).toFixed(2);$('fd').value=r.off>0?-1:1};
 $('add').onclick=()=>open();
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=get(b.closest('li').dataset.id);
- if(b.dataset.a==='more')more(t);else if(b.dataset.a==='end'){t.orig??=t.dur;t.dur=Math.max(0,now()-t.began);t.done=true;changed()}else open(t)};
+ if(b.dataset.a==='more')more(t);else if(b.dataset.a==='back')openMove(t.id);else if(b.dataset.a==='end'){t.orig??=t.dur;t.dur=Math.max(0,now()-t.began);t.done=true;changed()}else open(t)};
 $('fc').onclick=()=>$('dlg').close();
 $('f').onsubmit=e=>{e.preventDefault();const dur=$('fm').value*60+ +$('fs').value,name=$('fn').value.trim();
  if(!name||!(dur>0)){$('err').textContent=name?'Bitte eine Dauer über 0 eingeben.':'Bitte einen Namen eingeben.';$('err').hidden=false;return}
