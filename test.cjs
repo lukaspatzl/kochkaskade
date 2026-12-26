@@ -138,4 +138,40 @@ await m.evaluate(()=>H.pause());assert.ok((await m.evaluate(flat)).run.paused>0)
 await m.evaluate(()=>H.play());assert.equal((await m.evaluate(flat)).run.paused,null);assert.deepEqual((await M()).slice(2),['playing',true]);
 await m.uncheck('#bar');assert.deepEqual(await M(),[undefined,undefined,'none',false]);await m.check('#bar');assert.equal((await M())[3],true);
 await m.click('#reset');assert.equal((await M())[3],false);
+// Laufende Kaskade verschieben: Laufendes bleibt, alles Übrige wandert samt Benachrichtigung
+const v=await b.newPage({viewport:{width:390,height:1000}});v.on('pageerror',e=>errs.push(e.message));await v.route(/fonts\.g/,r=>r.abort());
+await v.clock.install({time:new Date('2026-01-01T18:00:00')});await v.goto('file://'+__dirname+'/index.html');await v.clock.pauseAt(new Date('2026-01-01T18:00:01'));
+const V=()=>v.evaluate(flat),vs=id=>v.textContent(`li[data-id=${id}] .st`),vat=async h=>{await v.clock.pauseAt(new Date('2026-01-01T'+h));await v.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))},
+ by=async(...m)=>{await v.click('#move');for(const x of m)await v.click(`[data-m="${x}"]`)},ok=()=>v.click('#mok'),recipe=async()=>(await V()).tasks.map(({id,dur,ref,my,at,off})=>({id,dur,ref,my,at,off}));
+assert.ok(await v.isHidden('#move'));await v.click('#go');const orig=await recipe();await vat('18:02:01');
+await v.click('#move');assert.ok(await v.isDisabled('[data-m="-1"]'));assert.match(await v.textContent('#mlim'),/„Soße köcheln“ wartet auf das Ende von „Zwiebeln anschwitzen“/);
+await v.click('[data-m="30"]');assert.equal(await v.textContent('#me'),'Alles fertig um 19:23 statt 18:53.');assert.match(await v.textContent('#mfix'),/„Zwiebeln anschwitzen“ läuft schon und bleibt/);
+await v.screenshot({path:process.argv[2]+'/move.png'});await ok();
+assert.equal(await vs('a'),'Läuft bis 18:08');assert.match(await vs('b'),/^Startet um 18:38/);assert.match(await vs('d'),/^Startet um 19:14/);assert.match(await vs('c'),/^Startet um 19:02/);
+assert.equal(await v.evaluate(()=>navigator.mediaSession.metadata.artist),'Alles fertig um 19:23');
+await v.click('#toast button');assert.match(await vs('b'),/^Startet um 18:08/);await by(30);await ok();
+await by(15,-15,-15,-15);assert.ok(await v.isDisabled('[data-m="-1"]'));assert.equal(await v.textContent('#mt'),'30 Min. früher');await v.click('#mc');// höchstens bis zur Verknüpfung zurück
+await by(-15);await ok();assert.match(await vs('b'),/^Startet um 18:23/);
+await vat('18:08:02');assert.deepEqual((await V()).alerts,[{k:'e',id:'a'}]);await v.click('#off');
+await v.click('#add');await v.fill('#fn','Neu');await v.selectOption('#fr','b');await v.click('#f .main');const neu=(await V()).tasks.at(-1).id;assert.match(await vs(neu),/^Startet um 19:08/);
+await v.click(`li[data-id=${neu}] .t`);await v.click('#del');
+await vat('18:23:02');assert.deepEqual((await V()).alerts,[{k:'s',id:'b'}]);await v.click('#off');assert.equal(await vs('b'),'Läuft bis 19:08');assert.match(await vs('d'),/^Startet um 18:59/);
+await by(5);await ok();assert.match(await vs('d'),/^Startet um 19:04/);assert.match(await vs('c'),/^Startet um 18:52/);await v.reload();await v.click('#big');assert.match(await vs('d'),/^Startet um 19:04/);
+await v.click('#add');await v.fill('#fn','Spät');await v.selectOption('#fr','b');await v.selectOption('#fa','e');await v.click('#f .main');const sp=(await V()).tasks.at(-1).id;assert.match(await vs(sp),/^Startet um 19:08/);// neue Verknüpfung erbt alte Verschiebung nicht
+await by(5);await ok();assert.match(await vs(sp),/^Startet um 19:13/);assert.match(await vs('d'),/^Startet um 19:09/);
+await v.click(`li[data-id=${sp}] .t`);await v.click('#del');
+await v.click('#go');await vat('18:33:02');await by(-5);await ok();await v.click('#go');assert.match(await vs('d'),/^Startet um 19:14/);// in der Pause
+await vat('19:14:03');await v.click('#off');await v.click('#move');assert.match(await v.textContent('#mfix'),/^Alle Timer laufen schon/);assert.ok(await v.isDisabled('[data-m="5"]'));await v.click('#mc');
+await v.click('#reset');assert.deepEqual(await recipe(),orig);// Rezept bleibt unverändert
+// mit Zielzeit: die Zielzeit wandert mit, vor dem Start und danach
+await v.click('#add');await v.fill('#fn','Teller');await v.selectOption('#fr','$end');await v.click('#f .main');const te=(await V()).tasks.at(-1).id;
+await v.fill('#goal','21:00');await v.click('#go');assert.match(await v.textContent('#next'),/Start um 20:07/);
+await by(15);await ok();assert.match(await v.textContent('#next'),/Start um 20:22. Alles fertig um 21:15/);await by(-15,-15);await ok();assert.match(await v.textContent('#next'),/Start um 19:52. Alles fertig um 20:45/);
+await vat('19:52:01');assert.ok((await V()).alerts.length);await v.click('#off');await by(30);await ok();
+assert.match(await v.textContent('#next'),/alles fertig um 21:15\.$/);assert.match(await vs(te),/^Startet um 21:05/);assert.match(await vs('b'),/^Startet um 20:30/);
+await v.click('#reset');assert.equal(await v.inputValue('#goal'),'21:00');
+// ohne Zielzeit rückt auch das Ende mit, wenn sonst nur noch Laufendes da ist
+await v.click('#nogoal');await v.click('#rnew');await v.fill('#rn','Braten');await v.click('#rf .main');await v.click('#add');await v.fill('#fn','Braten');await v.fill('#fm','60');await v.click('#f .main');await vat('19:53:01');await v.click('#add');await v.fill('#fn','Teller');await v.selectOption('#fr','$end');await v.click('#f .main');
+const te2=(await V()).tasks.at(-1).id;await v.click('#go');const m0=+(await vs(te2)).match(/in (\d+)/)[1];await by(5);await ok();assert.equal(+(await vs(te2)).match(/in (\d+)/)[1],m0+5);await by(-15);await ok();assert.equal(+(await vs(te2)).match(/in (\d+)/)[1],m0-10);
+assert.ok(await v.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 assert.deepEqual(errs,[]);console.log('ok');await b.close()})().catch(e=>{console.error(e);process.exit(1)})
