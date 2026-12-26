@@ -12,6 +12,11 @@ await p.clock.pauseAt(new Date('2026-01-01T17:00:01'));
 await p.screenshot({path:process.argv[2]+'/a.png',fullPage:true});
 assert.equal(await p.textContent('#big'),'53:00');
 await p.click('#go');const t0=1;
+// nächster Schritt groß, Gesamtzeit klein
+const head=()=>p.evaluate(()=>['big','what','next'].map(i=>document.getElementById(i).textContent));
+await el(t0+60);await poke();{const[x,y,z]=await head();assert.equal(x,'7:00');assert.match(y,/ (starten|fertig)$/);assert.match(z,/^Gesamt noch 52:00, alles fertig um 17:53\.$/)}
+await p.screenshot({path:process.argv[2]+'/a2.png'});
+await p.click('#go');assert.equal(await p.textContent('#next'),'Pausiert. Gesamt noch 52:00.');assert.equal(await p.textContent('#big'),'7:00');await p.click('#go');
 await el(t0+481);await poke();assert.equal((await T('b')).began,480);// Ende->Start
 assert.deepEqual((await st()).alerts.map(a=>a.k).sort(),['e','s']);
 await p.screenshot({path:process.argv[2]+'/b.png'});

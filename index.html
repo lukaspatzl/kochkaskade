@@ -17,6 +17,7 @@ main{padding-bottom:200px}
 h1{font-size:20px;font-weight:500;margin:0}h2{font-size:22px;margin:0}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{justify-content:space-between}
 #big{font-size:clamp(68px,19vw,150px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin:16px 0 8px}
+#what{font-size:22px;font-weight:500;margin:0 0 4px;overflow-wrap:anywhere}
 #next{font-size:18px;margin:0 0 20px;overflow-wrap:anywhere}
 button,select,input{font:inherit;color:inherit;border-radius:12px;min-height:44px}
 button{border:2px solid currentColor;background:none;padding:6px 16px;font-weight:500;cursor:pointer}
@@ -63,7 +64,7 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
 </style></head><body>
 <header>
  <div class="row sp"><h1>Kochkaskade</h1><button id="inst" hidden>Als App installieren</button></div>
- <div id="big" role="timer">0:00</div><p id="next"></p>
+ <div id="big" role="timer">0:00</div><p id="what" hidden></p><p id="next"></p>
  <div class="row" id="goalrow"><label>Fertig um <input type="time" id="goal"></label><button id="nogoal">Ohne Zielzeit</button></div>
  <div class="row"><button id="go" class="main">Kaskade starten</button><button id="reset">Zurücksetzen</button>
  <label><input type="checkbox" id="awake"> Bildschirm anlassen</label><label><input type="checkbox" id="bar"> In Benachrichtigungsleiste halten</label></div>
@@ -172,9 +173,11 @@ function paint(){
   li.querySelector('.act').hidden=!on;
   if(t.began==null&&q.s>el)ev.push([q.s,t.name+' starten']);if(!t.done)ev.push([q.e,t.name+' fertig'])}
  ev.sort((a,b)=>a[0]-b[0]);const fin=S.run&&!ev.length;
- $('big').textContent=fin?'Fertig':fmt(el<0?-el:end-el);
+ // Läuft die Kaskade, steht der nächste Schritt groß und die Gesamtzeit klein darunter
+ const nx=S.run&&el>=0&&!fin?ev[0]:null,all=`Gesamt noch ${fmt(end-el)}`;
+ $('big').textContent=fin?'Fertig':fmt(nx?nx[0]-el:el<0?-el:end-el);$('what').hidden=!nx;$('what').textContent=nx?nx[1]:'';
  const late=S.run?.goal?Math.round((base+p.last*1e3-S.run.goal)/6e4):0,slip=late>0?` (${late} Min. nach Ziel)`:'';
- $('next').textContent=!cur().tasks.length?'Noch kein Timer. Füge deinen ersten hinzu.':fin?'Alle Timer sind abgelaufen.':ok?`Für ${day}${clock(g)} um ${clock(base)} anfangen, in ${fmt((base-Date.now())/1e3)}.`:!S.run?(g?`${clock(g)} ist nicht mehr zu schaffen. `:'')+`Jetzt gestartet, ist alles um ${clock(Date.now()+end*1e3)} fertig.`:S.run.paused!=null?'Pausiert.':el<0?`bis zum Start um ${clock(base)}. Alles fertig um ${clock(base+end*1e3)}. App geöffnet lassen.`:`Alles fertig um ${clock(base+end*1e3)}${slip}. In ${fmt(ev[0][0]-el)}: ${ev[0][1]}`;
+ $('next').textContent=!cur().tasks.length?'Noch kein Timer. Füge deinen ersten hinzu.':fin?'Alle Timer sind abgelaufen.':ok?`Für ${day}${clock(g)} um ${clock(base)} anfangen, in ${fmt((base-Date.now())/1e3)}.`:!S.run?(g?`${clock(g)} ist nicht mehr zu schaffen. `:'')+`Jetzt gestartet, ist alles um ${clock(Date.now()+end*1e3)} fertig.`:S.run.paused!=null?`Pausiert.${nx?` ${all}.`:''}`:el<0?`bis zum Start um ${clock(base)}. Alles fertig um ${clock(base+end*1e3)}. App geöffnet lassen.`:`${all}, alles fertig um ${clock(base+end*1e3)}${slip}.`;
  paintG(p,el,end);$('goalrow').hidden=!!S.run;$('nogoal').hidden=!S.goal;
  $('go').textContent=ok?`Für ${clock(g)} einplanen`:!S.run?'Kaskade starten':S.run.paused!=null?'Weiter':'Pause';$('go').disabled=!cur().tasks.length||!!fin;
  $('reset').hidden=!S.run;$('unmute').hidden=!S.run||ctx?.state==='running'}
