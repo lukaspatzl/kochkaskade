@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Kochkaskade</title>
+<meta name="claude:search" content="Koch-Timer mit verketteten Timern: jeder Timer hat einen Namen und startet oder endet relativ zum Start oder Ende eines anderen. Tomatenrote Kopfzeile mit Restzeit und Zieluhrzeit für die Rückwärtsplanung, darunter ein Zeitplan mit Balken, Alarmton und Bildschirm-an-Schalter. Auch: Küchenwecker, Timer-Kaskade, Gantt zum Kochen.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications"]}</script>
+<meta name="theme-color" content="#c92a1c"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#241012);--ink:light-dark(#2b1215,#fff1e6);--dim:light-dark(#745a5c,#cbaaa6);--line:light-dark(#ecdcd8,#4a2a2c);--red:light-dark(#c92a1c,#a82116);--bar:light-dark(#f3b5a9,#75342e);--fill:light-dark(#c92a1c,#ff7a63);--yel:#ffd34d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-x:clip}
+header,main{padding:24px max(16px,calc(50vw - 480px))}
+header{background:var(--red);color:#fff}
+main{padding-bottom:200px}
+h1{font-size:20px;font-weight:500;margin:0}h2{font-size:22px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{justify-content:space-between}
+#big{font-size:clamp(68px,19vw,150px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin:16px 0 8px}
+#next{font-size:18px;margin:0 0 20px;overflow-wrap:anywhere}
+button,select,input{font:inherit;color:inherit;border-radius:12px;min-height:44px}
+button{border:2px solid currentColor;background:none;padding:6px 16px;font-weight:500;cursor:pointer}
+button.main{background:var(--yel);color:#2b1215;border-color:var(--yel)}
+button:disabled{opacity:.5}
+select,input:not([type=checkbox],[type=range]){border:2px solid var(--line);background:var(--bg);padding:6px 10px;width:100%}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px;box-shadow:0 0 0 2px #2b1215}
+input[type=checkbox]{appearance:none;width:52px;height:30px;min-height:30px;border:2px solid;margin:0;border-radius:20px;position:relative;cursor:pointer;flex:none}
+input[type=checkbox]::after{content:"";position:absolute;inset:4px auto 4px 4px;width:18px;border-radius:50%;background:currentColor}
+input[type=checkbox]:checked{background:var(--yel);border-color:var(--yel);color:#2b1215}input[type=checkbox]:checked::after{left:26px}
+header label{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+#goalrow{margin-bottom:14px}#goalrow input{width:auto;color:var(--ink)}#wmsg,#ios{margin:4px 0 0;font-size:15px}
+#list{list-style:none;margin:12px 0 0;padding:0}
+#list li{border-bottom:1px solid var(--line);padding:14px 0}
+.t{border:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;width:100%;text-align:start;font-weight:400;align-items:center}
+.t b{font-size:19px;font-weight:500;overflow-wrap:anywhere}.t small{font-size:14px;color:var(--dim);grid-column:1;overflow-wrap:anywhere}
+.t time{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;grid-area:1/2/3/3}
+.wait time{color:var(--dim)}.done .t{opacity:.65}
+.track{height:18px;position:relative;margin-top:8px}
+.track i{position:absolute;inset-block:0;background:var(--bar);border-radius:6px;overflow:hidden;min-width:3px}.track i i{left:0;width:0;min-width:0;background:var(--fill);border-radius:0}
+.track u{position:absolute;inset-block:-4px;width:2px;background:var(--ink)}
+.act{margin-top:10px}.act button{border-color:var(--line)}
+section{margin-top:32px}section .row label{flex:1 1 200px}
+input[type=range]{width:100%;accent-color:var(--fill)}
+.dim{color:var(--dim);font-size:15px}
+dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:min(480px,calc(100vw - 24px));padding:22px;max-height:calc(100dvh - 24px);overflow:auto}
+dialog::backdrop{background:#2b1215b0}
+form{display:grid;gap:14px}form label,section label{display:grid;gap:4px;font-weight:500}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:700;padding:0 0 8px}
+#alarm{position:fixed;inset:auto 0 0;background:var(--yel);color:#2b1215;padding:18px max(16px,calc(50vw - 480px)) max(18px,env(safe-area-inset-bottom));z-index:3;box-shadow:0 -4px 24px #0005}
+#alarm p{font-size:22px;font-weight:700;margin:0;flex:1 1 180px;overflow-wrap:anywhere}#alarm div{margin-bottom:10px}
+#off{width:100%;background:#2b1215;color:#fff;border-color:#2b1215;min-height:60px;font-size:20px}
+#toast{position:fixed;inset:auto 16px 16px;margin:auto;max-width:420px;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;z-index:2}
+#vid{position:fixed;inset:0;width:100%;height:100%;opacity:.01;z-index:-1;pointer-events:none}
+</style></head><body>
+<header>
+ <div class="row sp"><h1>Kochkaskade</h1><button id="inst" hidden>Als App installieren</button></div>
+ <div id="big" role="timer">0:00</div><p id="next"></p>
+ <div class="row" id="goalrow"><label>Fertig um <input type="time" id="goal"></label><button id="nogoal">Ohne Zielzeit</button></div>
+ <div class="row"><button id="go" class="main">Kaskade starten</button><button id="reset">Zurücksetzen</button>
+ <label><input type="checkbox" id="awake"> Bildschirm anlassen</label></div>
+ <p id="ios" hidden>Installieren: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“.</p>
+ <p id="wmsg" role="status" hidden></p><button id="unmute" class="main" hidden>Alarmton wieder einschalten</button>
+</header>
+<main>
+ <div class="row sp"><h2>Zeitplan</h2><button id="add">Timer hinzufügen</button></div>
+ <p class="dim" id="hint">Beispielgericht: Timer antippen zum Ändern.</p>
+ <ul id="list"></ul>
+ <section><h2>Alarm</h2><div class="row" style="margin-top:12px;align-items:end">
+  <label>Alarmton<select id="tone"><option value="bell">Glocke</option><option value="beep">Piepser</option><option value="clock">Küchenwecker</option><option value="gong">Gong</option></select></label>
+  <label>Lautstärke<input type="range" id="vol" min="0.1" max="1" step="0.1"></label>
+  <button id="test">Anhören</button></div>
+  <p class="dim">Klingelt bei jedem Start und Ende, bis du den Alarm ausschaltest. Die App muss dafür geöffnet und der Bildschirm an sein.</p></section>
+</main>
+<div id="alarm" role="alert" hidden><div id="alist"></div><button id="off">Alarm aus</button></div>
+<div id="toast" class="row sp" role="status" hidden><span></span><button>Rückgängig</button></div>
+<dialog id="dlg" aria-labelledby="dh"><form id="f">
+ <h2 id="dh">Timer</h2>
+ <label>Name<input id="fn" required maxlength="60" autocomplete="off"></label>
+ <div class="two"><label>Minuten<input id="fm" type="number" inputmode="numeric" min="0" max="1440"></label><label>Sekunden<input id="fs" type="number" inputmode="numeric" min="0" max="59"></label></div>
+ <fieldset><legend>Verknüpfung</legend>
+  <label>Verknüpft mit<select id="fr"></select></label>
+  <div class="two" id="lk"><label>Dieser Timer<select id="fy"><option value="s">startet</option><option value="e">endet</option></select></label>
+  <label>wenn der andere<select id="fa"><option value="s">startet</option><option value="e">endet</option></select></label></div>
+  <div class="two"><label>Versatz (Min.)<input id="fo" type="number" inputmode="decimal" min="0" max="1440" step="any"></label><label>Richtung<select id="fd"><option value="1">später</option><option value="-1">früher</option></select></label></div>
+ </fieldset>
+ <p id="err" role="alert" hidden style="margin:0;font-weight:500"></p>
+ <div class="row"><button class="main">Speichern</button><button type="button" id="fc">Abbrechen</button><button type="button" id="del">Löschen</button></div>
+</form></dialog>
+<script>{
+const $=i=>document.getElementById(i),KEY='kochkaskade1';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const T=(id,name,min,ref=null,my='s',at='s',off=0)=>({id,name,dur:min*60,ref,my,at,off:off*60});
+const sample=()=>({tasks:[T('a','Zwiebeln anschwitzen',8),T('b','Soße köcheln',45,'a','s','e'),T('d','Nudeln kochen',9,'b','e','e'),T('c','Nudelwasser aufsetzen',12,'d','e','s'),T('e','Tisch decken',5,'d')],
+ run:null,alerts:[],tone:'bell',vol:.8,awake:false,goal:"",sample:true});
+let S,ctx,desk,lock,want=0,edit,undo,toastT,lastRing=0;
+const get=id=>S.tasks.find(t=>t.id===id);
+const fmt=s=>{s=Math.max(0,Math.ceil(s-.001));const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
+const clock=ms=>new Date(ms).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'});
+const now=()=>!S.run?0:S.run.paused??(Date.now()-S.run.t0)/1000;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+
+// Start/Ende je Timer in Sekunden ab Kaskadenstart; bereits gestartete Timer (began) stehen fest
+function plan(){
+ const calc=z=>{const m={},pos=t=>{if(m[t.id])return m[t.id];
+  const r=t.ref&&get(t.ref);let s=t.began;
+  if(s==null)s=(r?pos(r)[t.at]:z)+t.off-(r&&t.my==='e'?t.dur:0);
+  return m[t.id]={s,e:s+t.dur}};S.tasks.forEach(pos);return m};
+ if(S.run)return calc(S.run.shift);
+ return calc(-Math.min(...Object.values(calc(0)).map(p=>p.s)))}
+const shift=()=>{if(S.run)return S.run.shift;const r=S.tasks.find(t=>!get(t.ref));return r?plan()[r.id].s-r.off:0};
+
+const total=()=>Math.max(0,...Object.values(plan()).map(p=>p.e));
+// nächster Zeitpunkt der Ziel-Uhrzeit: heute, sonst morgen
+const goalAt=()=>{const[h,m]=S.goal.split(':'),d=new Date();d.setHours(h,m,0,0);if(d<=Date.now())d.setDate(d.getDate()+1);return+d};
+// solange noch nichts läuft, folgt der Start der Zielzeit
+function anchor(){const r=S.run;if(!r?.goal||r.paused!=null||S.tasks.some(t=>t.began!=null))return;
+ S.run=null;r.shift=shift();r.t0=r.goal-total()*1e3;S.run=r}
+
+function link(t){const r=get(t.ref),o=t.off?fmt(Math.abs(t.off))+' Min. '+(t.off>0?'nach':'vor')+' ':'';
+ if(!r)return o?`Startet ${o}Kaskadenbeginn`:'Startet mit der Kaskade';
+ const v=t.my==='s'?'Startet':'Endet',w=t.at==='s'?'Start':'Ende';
+ return o?`${v} ${o}${w} von „${r.name}“`:`${v}, wenn „${r.name}“ ${t.at==='s'?'startet':'endet'}`}
+
+function render(){
+ $('list').innerHTML=S.tasks.map(t=>`<li data-id="${esc(t.id)}"><button class="t"><b>${esc(t.name)}</b><small>${esc(link(t))}</small><small class="st"></small><time></time></button><div class="track"><i><i></i></i><u hidden></u></div><div class="act row" hidden><button data-a="more">+1 Min.</button><button data-a="end">Jetzt fertig</button></div></li>`).join('');
+ $('hint').hidden=!S.sample;
+ $('alarm').hidden=!S.alerts.length;
+ $('alist').innerHTML=S.alerts.map(a=>`<div class="row"><p>${a.k==='s'?'Jetzt starten: ':'Fertig: '}${esc(get(a.id)?.name??'')}</p>${a.k==='e'?`<button data-id="${esc(a.id)}">+1 Min.</button>`:''}</div>`).join('');
+ $('tone').value=S.tone;$('vol').value=S.vol;$('awake').checked=S.awake;$('goal').value=S.goal??'';
+ paint()}
+
+function paint(){
+ const p=S.tasks.length?plan():{},el=now(),end=Math.max(0,...Object.values(p).map(x=>x.e)),ev=[],
+  g=!S.run&&S.goal&&S.tasks.length?goalAt():0,ok=g-end*1e3>=Date.now(),base=ok?g-end*1e3:Date.now()-el*1e3,day=g&&new Date(g).getDate()!==new Date().getDate()?'morgen ':'';
+ for(const li of $('list').children){const t=get(li.dataset.id),q=p[t.id],on=t.began!=null&&!t.done;
+  const st=t.done?'done':on?'on':'wait';if(li.className!==st)li.className=st;
+  li.querySelector('time').textContent=t.done?'Fertig':fmt(on?q.e-el:t.dur);
+  li.querySelector('.st').textContent=t.done?'':S.run?on?'Läuft bis '+clock(Date.now()+(q.e-el)*1e3):`Startet um ${clock(base+q.s*1e3)}, in ${fmt(q.s-el)}`:ok?`${clock(base+q.s*1e3)} bis ${clock(base+q.e*1e3)}`:`${fmt(q.s)} bis ${fmt(q.e)} im Ablauf`;
+  const b=li.querySelector('.track i'),u=li.querySelector('u');b.style.left=q.s/end*100+'%';b.style.width=t.dur/end*100+'%';
+  b.firstChild.style.width=(t.done?100:on?Math.min(100,(el-q.s)/t.dur*100):0)+'%';
+  u.hidden=!S.run||el<0||el>=end;u.style.left=el/end*100+'%';
+  li.querySelector('.act').hidden=!on;
+  if(t.began==null&&q.s>el)ev.push([q.s,t.name+' starten']);if(!t.done)ev.push([q.e,t.name+' fertig'])}
+ ev.sort((a,b)=>a[0]-b[0]);const fin=S.run&&!ev.length;
+ $('big').textContent=fin?'Fertig':fmt(el<0?-el:end-el);
+ const late=S.run?.goal?Math.round((base+end*1e3-S.run.goal)/6e4):0,slip=late>0?` (${late} Min. nach Ziel)`:'';
+ $('next').textContent=!S.tasks.length?'Noch kein Timer. Füge deinen ersten hinzu.':fin?'Alle Timer sind abgelaufen.':ok?`Für ${day}${clock(g)} um ${clock(base)} anfangen, in ${fmt((base-Date.now())/1e3)}.`:!S.run?(g?`${clock(g)} ist nicht mehr zu schaffen. `:'')+`Jetzt gestartet, ist alles um ${clock(Date.now()+end*1e3)} fertig.`:S.run.paused!=null?'Pausiert.':el<0?`bis zum Start um ${clock(base)}. Alles fertig um ${clock(base+end*1e3)}. App geöffnet lassen.`:`Alles fertig um ${clock(base+end*1e3)}${slip}. In ${fmt(ev[0][0]-el)}: ${ev[0][1]}`;
+ $('goalrow').hidden=!!S.run;$('nogoal').hidden=!S.goal;
+ $('go').textContent=ok?`Für ${clock(g)} einplanen`:!S.run?'Kaskade starten':S.run.paused!=null?'Weiter':'Pause';$('go').disabled=!S.tasks.length||!!fin;
+ $('reset').hidden=!S.run;$('unmute').hidden=!S.run||ctx?.state==='running'}
+
+function tick(){
+ if(S.run){const el=now();let ch,any;
+  do{ch=false;const p=plan();for(const t of S.tasks){
+   if(t.began==null&&p[t.id].s<=el){t.began=Math.max(p[t.id].s,S.run.edit);ch=any=true;if(t.began>.5||S.run.goal)alert_('s',t);break}
+   if(t.began!=null&&!t.done&&t.began+t.dur<=el){t.done=ch=any=true;alert_('e',t)}}}while(ch);
+  if(any){save();render()}else paint()}else if(!$('dlg').open)paint();
+ if(S.alerts.length&&Date.now()-lastRing>2500){lastRing=Date.now();ring();navigator.vibrate?.([400,150,400])}}
+function alert_(k,t){S.alerts.push({k,id:t.id});lastRing=0;desk?.notification?.show({body:(k==='s'?'Jetzt starten: ':'Fertig: ')+t.name}).catch(()=>{})}
+
+function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+ ctx??=new (window.AudioContext||window.webkitAudioContext)();return ctx.state==='running'?Promise.resolve():ctx.resume().catch(()=>{})}
+function ring(){if(ctx?.state!=='running')return;
+ const n=(f,at,len,type='sine',g=.5)=>{const o=ctx.createOscillator(),a=ctx.createGain(),t=ctx.currentTime+at;o.type=type;o.frequency.value=f;
+  a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g*S.vol,t+.008);a.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(a).connect(ctx.destination);o.start(t);o.stop(t+len)};
+ ({bell(){for(const d of[0,.7]){n(880,d,1.3);n(1760,d,.9,'sine',.3);n(2640,d,.5,'sine',.15)}},
+  beep(){for(let i=0;i<4;i++)n(1900,i*.28,.2,'square',.5)},
+  clock(){for(let i=0;i<22;i++)n(i%2?1500:1900,i*.07,.08,'triangle',.9)},
+  gong(){n(196,0,2.4,'sine',.6);n(294,0,2,'sine',.3);n(523,0,1.2,'triangle',.2)}})[S.tone]()}
+
+// Bildschirm: erst Wake Lock, sonst unsichtbares Video (manche Rahmen verweigern den Wake Lock)
+async function awake(){const id=++want,m=$('wmsg');
+ if(!S.awake){lock?.release().catch(()=>{});lock=null;$('vid')?.remove();m.hidden=true;return}
+ if(document.hidden)return;
+ try{const l=await navigator.wakeLock.request('screen');if(id!==want||!S.awake){l.release();return}lock=l;$('vid')?.remove();m.textContent='Bildschirm bleibt an, solange die App sichtbar ist.'}
+ catch{if(id!==want)return;try{if(!$('vid')){const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d'),v=document.createElement('video');
+   v.id='vid';v.muted=v.playsInline=true;v.srcObject=c.captureStream(2);v.ariaHidden='true';document.body.append(v);
+   const d=()=>{if(!v.isConnected)return;g.fillStyle=Date.now()%2?'#000':'#010101';g.fillRect(0,0,16,16);setTimeout(d,500)};d()}
+   await $('vid').play();if(id!==want)return;m.textContent='Ersatzmodus: Dein Gerät erlaubt die direkte Sperre hier nicht. Bitte einmal testen und sonst die Displaysperre in den Geräteeinstellungen verlängern.'}
+  catch{if(id!==want)return;$('vid')?.remove();m.textContent='Hier nicht möglich. Bitte die Displaysperre in den Geräteeinstellungen verlängern.'}}
+ m.hidden=false}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S){awake();if(S.run)unlock();tick()}});
+
+function changed(){S.sample=false;anchor();if(S.run)S.run.edit=now();save();render();tick()}
+function undoable(msg,fn){undo=JSON.stringify(S);fn();changed();$('toast').firstChild.textContent=msg;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,8000)}
+$('toast').innerHTML='<span></span><button>Rückgängig</button>';
+$('toast').lastChild.onclick=()=>{S=JSON.parse(undo);$('toast').hidden=true;save();render();awake()};
+const more=t=>{t.orig??=t.dur;t.dur=Math.max(t.dur,now()-t.began)+60;t.done=false;S.alerts=S.alerts.filter(a=>a.id!==t.id);changed()};
+
+$('go').onclick=()=>{unlock();
+ if(!S.run){S.run={t0:Date.now(),paused:null,shift:shift(),edit:0};
+  if(S.goal&&goalAt()-total()*1e3>=Date.now()){S.run.goal=goalAt();anchor();S.run.edit=now()}
+  if(desk?.permissions)desk.permissions.request(['notifications']).catch(()=>{})}
+ else if(S.run.paused!=null){S.run.t0=Date.now()-S.run.paused*1e3;S.run.paused=null;anchor();S.run.edit=now()}else S.run.paused=now();
+ save();render();tick()};
+$('reset').onclick=()=>undoable('Kaskade zurückgesetzt',()=>{S.run=null;S.alerts=[];for(const t of S.tasks){t.dur=t.orig??t.dur;delete t.orig;delete t.began;delete t.done}});
+$('off').onclick=()=>{S.alerts=[];unlock();save();render()};
+$('alist').onclick=e=>{const i=e.target.dataset.id;if(i)more(get(i))};
+$('unmute').onclick=()=>unlock().then(paint);
+$('awake').onchange=e=>{S.awake=e.target.checked;save();awake()};
+$('tone').onchange=e=>{S.tone=e.target.value;save();unlock().then(ring)};
+$('vol').onchange=e=>{S.vol=+e.target.value;save()};
+$('goal').onchange=e=>{S.goal=e.target.value;save();paint()};
+$('nogoal').onclick=()=>{S.goal='';save();render()};
+$('test').onclick=()=>unlock().then(ring);
+
+const dependsOn=(t,id)=>{for(let x=t;x;x=get(x.ref))if(x.id===id)return true};
+function open(t){edit=t;$('dh').textContent=t?'Timer ändern':'Neuer Timer';$('del').hidden=!t;$('err').hidden=true;
+ $('fr').innerHTML='<option value="">Beginn der Kaskade</option>'+S.tasks.filter(x=>!t||!dependsOn(x,t.id)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+ const v=t??{name:'',dur:600,ref:S.tasks.at(-1)?.id,my:'s',at:'e',off:0};
+ $('fn').value=v.name;$('fm').value=v.dur/60|0;$('fs').value=Math.round(v.dur%60);$('fr').value=v.ref??'';$('fy').value=v.my;$('fa').value=v.at;$('fo').value=+(Math.abs(v.off)/60).toFixed(2);$('fd').value=v.off<0?-1:1;
+ $('fr').onchange();$('dlg').showModal()}
+$('fr').onchange=()=>$('lk').hidden=!$('fr').value;
+$('add').onclick=()=>open();
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=get(b.closest('li').dataset.id);
+ if(b.dataset.a==='more')more(t);else if(b.dataset.a==='end'){t.orig??=t.dur;t.dur=Math.max(0,now()-t.began);t.done=true;changed()}else open(t)};
+$('fc').onclick=()=>$('dlg').close();
+$('f').onsubmit=e=>{e.preventDefault();const dur=$('fm').value*60+ +$('fs').value,name=$('fn').value.trim();
+ if(!name||!(dur>0)){$('err').textContent=name?'Bitte eine Dauer über 0 eingeben.':'Bitte einen Namen eingeben.';$('err').hidden=false;return}
+ const t=edit??{id:'t'+Date.now()},was=t.dur;if(!edit)S.tasks.push(t);
+ Object.assign(t,{name,dur:was&&dur===Math.floor(was/60)*60+Math.round(was%60)?was:dur,ref:$('fr').value||null,my:$('fy').value,at:$('fa').value,off:$('fo').value*60*$('fd').value});
+ if(t.dur!==was){delete t.orig;if(t.done&&t.began+t.dur>now())t.done=false}
+ $('dlg').close();changed()};
+$('del').onclick=()=>{const t=edit;$('dlg').close();undoable(`„${t.name}“ gelöscht`,()=>{
+ const p=plan(),z=shift(); // Abhängige behalten ihre geplante Startzeit
+ for(const x of S.tasks)if(x.ref===t.id)Object.assign(x,{ref:null,my:'s',at:'s',off:p[x.id].s-z});
+ S.tasks=S.tasks.filter(x=>x!==t);S.alerts=S.alerts.filter(a=>a.id!==t.id)})};
+
+function boot(d){S=d?.tasks?d:null;if(!S)try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
+ if(!S?.tasks)S=sample();render();awake();
+ if(S.run)addEventListener('pointerdown',()=>unlock().then(paint),{once:true});
+ try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'])));w.onmessage=tick;w.onerror=()=>setInterval(tick,250)}catch{setInterval(tick,250)}}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
+hot?.ready?hot.ready(boot):boot(hot?.data);
+
+if(top===self&&!window.claude&&navigator.serviceWorker){
+ navigator.serviceWorker.register('sw.js').catch(()=>{});
+ $('ios').hidden=navigator.standalone!==false;
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();const b=$('inst');b.hidden=false;b.onclick=()=>{b.hidden=true;e.prompt()}})}
+(async()=>{desk=await window.claude?.use?.('desktop');if(!desk)return;
+ if(desk.app){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.fillStyle='#c92a1c';g.beginPath();g.roundRect(12,12,232,232,52);g.fill();
+  [[50,80,110],[90,120,116],[130,170,76]].forEach(([x,y,w],i)=>{g.fillStyle=i===1?'#ffd34d':'#fff';g.beginPath();g.roundRect(x,y-14,w,34,12);g.fill()});
+  desk.app.dock.setIcon(c.toDataURL('image/png')).catch(()=>{});return}
+ const b=$('inst'),show=s=>{if(s==='available'||s==='installed'){b.hidden=false;b.textContent=s==='installed'?'App öffnen':'Als App installieren';b.onclick=()=>(s==='installed'&&desk.install.open?desk.install.open():desk.install.request()).then(show).catch(()=>{})}else if(s==='unavailable')b.hidden=true};
+ show(await desk.install.state())})().catch(()=>{});
+}</script></body></html>
