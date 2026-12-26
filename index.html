@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <title>Kochkaskade</title>
-<meta name="claude:search" content="Koch-Timer mit verketteten Timern: jeder Timer hat einen Namen und startet oder endet relativ zum Start oder Ende eines anderen. Tomatenrote Kopfzeile mit Restzeit und Zieluhrzeit für die Rückwärtsplanung, darunter ein Zeitplan mit Balken, Alarmton und Bildschirm-an-Schalter. Auch: Küchenwecker, Timer-Kaskade, Gantt zum Kochen.">
+<meta name="claude:search" content="Koch-Timer mit verketteten Timern: jeder Timer hat einen Namen und startet oder endet relativ zum Start oder Ende eines anderen. Tomatenrote Kopfzeile mit Restzeit und Zieluhrzeit für die Rückwärtsplanung, darunter mehrere gespeicherte Rezepte, jeweils als Liste oder als Gantt-Diagramm, in dem man Timer durch Ziehen verknüpft. Mit Alarmton und Bildschirm-an-Schalter. Auch: Küchenwecker, Timer-Kaskade, Gantt zum Kochen.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications"]}</script>
 <meta name="theme-color" content="#c92a1c"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
@@ -39,6 +39,15 @@ header label{display:flex;gap:10px;align-items:center;min-height:44px;cursor:poi
 .track i{position:absolute;inset-block:0;background:var(--bar);border-radius:6px;overflow:hidden;min-width:3px}.track i i{left:0;width:0;min-width:0;background:var(--fill);border-radius:0}
 .track u{position:absolute;inset-block:-4px;width:2px;background:var(--ink)}
 .act{margin-top:10px}.act button{border-color:var(--line)}
+#rec{margin-bottom:24px;align-items:end}#rec label{flex:1 1 220px;display:grid;gap:4px;font-weight:500}
+#views button{border-color:var(--line)}#views [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#gantt{overflow-x:auto;margin-top:12px}#gantt svg{display:block;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#gantt text{font-size:15px;font-weight:500;fill:var(--ink);stroke:var(--bg);stroke-width:4px;paint-order:stroke}#gantt .ax{font-size:13px;font-weight:400;fill:var(--dim)}
+.grid{stroke:var(--line)}.bar{fill:var(--bar)}.prog{fill:var(--fill)}.nowl{stroke:var(--ink);stroke-width:2}
+.lnk{fill:none;stroke:var(--ink);stroke-width:2}.hit{fill:none;stroke:transparent;stroke-width:22;pointer-events:stroke}g.l{cursor:pointer}g.l:hover .lnk,g.l:focus-visible .lnk{stroke:var(--fill);stroke-width:4}
+.pt circle{fill:var(--bg);stroke:var(--fill);stroke-width:3}.pt rect{fill:transparent}.pt{cursor:crosshair;touch-action:none}.pt.sel circle,.pt.tgt circle{fill:var(--yel);stroke:var(--ink)}.pt:focus-visible circle{stroke:var(--ink);stroke-width:5}
+#gantt :focus-visible{outline:none;box-shadow:none}.b{cursor:pointer}.b:focus-visible .bar{stroke:var(--ink);stroke-width:3}
+.tmp{fill:none;stroke:var(--fill);stroke-width:3;stroke-dasharray:6 5;pointer-events:none}
 section{margin-top:32px}section .row label{flex:1 1 200px}
 input[type=range]{width:100%;accent-color:var(--fill)}
 .dim{color:var(--dim);font-size:15px}
@@ -62,8 +71,12 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
  <p id="wmsg" role="status" hidden></p><button id="unmute" class="main" hidden>Alarmton wieder einschalten</button>
 </header>
 <main>
+ <div class="row" id="rec"><label>Rezept<select id="rs"></select></label><button id="rnew">Neues Rezept</button><button id="redit">Bearbeiten</button></div>
+ <p class="dim" id="rlock" hidden>Zum Wechseln des Rezepts erst die Kaskade zurücksetzen.</p>
  <div class="row sp"><h2>Zeitplan</h2><button id="add">Timer hinzufügen</button></div>
+ <div class="row" id="views" role="group" aria-label="Ansicht" style="margin-top:12px"><button data-v="list">Liste</button><button data-v="gantt">Diagramm</button></div>
  <p class="dim" id="hint">Beispielgericht: Timer antippen zum Ändern.</p>
+ <div id="gantt" hidden></div><p class="dim" id="ghint" role="status" hidden></p>
  <ul id="list"></ul>
  <section><h2>Alarm</h2><div class="row" style="margin-top:12px;align-items:end">
   <label>Alarmton<select id="tone"><option value="bell">Glocke</option><option value="beep">Piepser</option><option value="clock">Küchenwecker</option><option value="gong">Gong</option></select></label>
@@ -86,14 +99,18 @@ fieldset{border:0;padding:0;margin:0;display:grid;gap:10px}legend{font-weight:70
  <p id="err" role="alert" hidden style="margin:0;font-weight:500"></p>
  <div class="row"><button class="main">Speichern</button><button type="button" id="fc">Abbrechen</button><button type="button" id="del">Löschen</button></div>
 </form></dialog>
+<dialog id="rdlg" aria-labelledby="rh"><form id="rf"><h2 id="rh">Rezept</h2>
+ <label>Name<input id="rn" required maxlength="60" autocomplete="off"></label>
+ <div class="row"><button class="main">Speichern</button><button type="button" id="rc">Abbrechen</button><button type="button" id="rcopy">Kopie anlegen</button><button type="button" id="rdel">Löschen</button></div></form></dialog>
 <script>{
 const $=i=>document.getElementById(i),KEY='kochkaskade1';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const T=(id,name,min,ref=null,my='s',at='s',off=0)=>({id,name,dur:min*60,ref,my,at,off:off*60});
 const sample=()=>({tasks:[T('a','Zwiebeln anschwitzen',8),T('b','Soße köcheln',45,'a','s','e'),T('d','Nudeln kochen',9,'b','e','e'),T('c','Nudelwasser aufsetzen',12,'d','e','s'),T('e','Tisch decken',5,'d')],
- run:null,alerts:[],tone:'bell',vol:.8,awake:false,goal:"",sample:true});
+ run:null,alerts:[],tone:'bell',vol:.8,awake:false,goal:"",view:'list',sample:true});
 let S,ctx,desk,lock,want=0,edit,undo,toastT,lastRing=0;
-const get=id=>S.tasks.find(t=>t.id===id);
+const cur=()=>S.recipes.find(r=>r.id===S.cur);
+const get=id=>cur().tasks.find(t=>t.id===id);
 const fmt=s=>{s=Math.max(0,Math.ceil(s-.001));const h=s/3600|0,m=(s/60|0)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 const clock=ms=>new Date(ms).toLocaleTimeString('de',{hour:'2-digit',minute:'2-digit'});
 const now=()=>!S.run?0:S.run.paused??(Date.now()-S.run.t0)/1000;
@@ -104,16 +121,16 @@ function plan(){
  const calc=z=>{const m={},pos=t=>{if(m[t.id])return m[t.id];
   const r=t.ref&&get(t.ref);let s=t.began;
   if(s==null)s=(r?pos(r)[t.at]:z)+t.off-(r&&t.my==='e'?t.dur:0);
-  return m[t.id]={s,e:s+t.dur}};S.tasks.forEach(pos);return m};
+  return m[t.id]={s,e:s+t.dur}};cur().tasks.forEach(pos);return m};
  if(S.run)return calc(S.run.shift);
  return calc(-Math.min(...Object.values(calc(0)).map(p=>p.s)))}
-const shift=()=>{if(S.run)return S.run.shift;const r=S.tasks.find(t=>!get(t.ref));return r?plan()[r.id].s-r.off:0};
+const shift=()=>{if(S.run)return S.run.shift;const r=cur().tasks.find(t=>!get(t.ref));return r?plan()[r.id].s-r.off:0};
 
 const total=()=>Math.max(0,...Object.values(plan()).map(p=>p.e));
 // nächster Zeitpunkt der Ziel-Uhrzeit: heute, sonst morgen
 const goalAt=()=>{const[h,m]=S.goal.split(':'),d=new Date();d.setHours(h,m,0,0);if(d<=Date.now())d.setDate(d.getDate()+1);return+d};
 // solange noch nichts läuft, folgt der Start der Zielzeit
-function anchor(){const r=S.run;if(!r?.goal||r.paused!=null||S.tasks.some(t=>t.began!=null))return;
+function anchor(){const r=S.run;if(!r?.goal||r.paused!=null||cur().tasks.some(t=>t.began!=null))return;
  S.run=null;r.shift=shift();r.t0=r.goal-total()*1e3;S.run=r}
 
 function link(t){const r=get(t.ref),o=t.off?fmt(Math.abs(t.off))+' Min. '+(t.off>0?'nach':'vor')+' ':'';
@@ -122,16 +139,21 @@ function link(t){const r=get(t.ref),o=t.off?fmt(Math.abs(t.off))+' Min. '+(t.off
  return o?`${v} ${o}${w} von „${r.name}“`:`${v}, wenn „${r.name}“ ${t.at==='s'?'startet':'endet'}`}
 
 function render(){
- $('list').innerHTML=S.tasks.map(t=>`<li data-id="${esc(t.id)}"><button class="t"><b>${esc(t.name)}</b><small>${esc(link(t))}</small><small class="st"></small><time></time></button><div class="track"><i><i></i></i><u hidden></u></div><div class="act row" hidden><button data-a="more">+1 Min.</button><button data-a="end">Jetzt fertig</button></div></li>`).join('');
- $('hint').hidden=!S.sample;
+ $('list').innerHTML=cur().tasks.map(t=>`<li data-id="${esc(t.id)}"><button class="t"><b>${esc(t.name)}</b><small>${esc(link(t))}</small><small class="st"></small><time></time></button><div class="track"><i><i></i></i><u hidden></u></div><div class="act row" hidden><button data-a="more">+1 Min.</button><button data-a="end">Jetzt fertig</button></div></li>`).join('');
+ $('hint').hidden=!cur().sample||S.view==='gantt';
+ $('list').hidden=S.view==='gantt';$('gantt').hidden=$('ghint').hidden=S.view!=='gantt';
+ for(const b of $('views').children)b.ariaPressed=String(b.dataset.v===(S.view??'list'));
+ $('rs').innerHTML=S.recipes.map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');$('rs').value=S.cur;
+ for(const i of['rs','rnew','redit'])$(i).disabled=!!S.run;$('rlock').hidden=!S.run;
+ draw();
  $('alarm').hidden=!S.alerts.length;
  $('alist').innerHTML=S.alerts.map(a=>`<div class="row"><p>${a.k==='s'?'Jetzt starten: ':'Fertig: '}${esc(get(a.id)?.name??'')}</p>${a.k==='e'?`<button data-id="${esc(a.id)}">+1 Min.</button>`:''}</div>`).join('');
  $('tone').value=S.tone;$('vol').value=S.vol;$('awake').checked=S.awake;$('goal').value=S.goal??'';
  paint()}
 
 function paint(){
- const p=S.tasks.length?plan():{},el=now(),end=Math.max(0,...Object.values(p).map(x=>x.e)),ev=[],
-  g=!S.run&&S.goal&&S.tasks.length?goalAt():0,ok=g-end*1e3>=Date.now(),base=ok?g-end*1e3:Date.now()-el*1e3,day=g&&new Date(g).getDate()!==new Date().getDate()?'morgen ':'';
+ const p=cur().tasks.length?plan():{},el=now(),end=Math.max(0,...Object.values(p).map(x=>x.e)),ev=[],
+  g=!S.run&&S.goal&&cur().tasks.length?goalAt():0,ok=g-end*1e3>=Date.now(),base=ok?g-end*1e3:Date.now()-el*1e3,day=g&&new Date(g).getDate()!==new Date().getDate()?'morgen ':'';
  for(const li of $('list').children){const t=get(li.dataset.id),q=p[t.id],on=t.began!=null&&!t.done;
   const st=t.done?'done':on?'on':'wait';if(li.className!==st)li.className=st;
   li.querySelector('time').textContent=t.done?'Fertig':fmt(on?q.e-el:t.dur);
@@ -144,14 +166,14 @@ function paint(){
  ev.sort((a,b)=>a[0]-b[0]);const fin=S.run&&!ev.length;
  $('big').textContent=fin?'Fertig':fmt(el<0?-el:end-el);
  const late=S.run?.goal?Math.round((base+end*1e3-S.run.goal)/6e4):0,slip=late>0?` (${late} Min. nach Ziel)`:'';
- $('next').textContent=!S.tasks.length?'Noch kein Timer. Füge deinen ersten hinzu.':fin?'Alle Timer sind abgelaufen.':ok?`Für ${day}${clock(g)} um ${clock(base)} anfangen, in ${fmt((base-Date.now())/1e3)}.`:!S.run?(g?`${clock(g)} ist nicht mehr zu schaffen. `:'')+`Jetzt gestartet, ist alles um ${clock(Date.now()+end*1e3)} fertig.`:S.run.paused!=null?'Pausiert.':el<0?`bis zum Start um ${clock(base)}. Alles fertig um ${clock(base+end*1e3)}. App geöffnet lassen.`:`Alles fertig um ${clock(base+end*1e3)}${slip}. In ${fmt(ev[0][0]-el)}: ${ev[0][1]}`;
- $('goalrow').hidden=!!S.run;$('nogoal').hidden=!S.goal;
- $('go').textContent=ok?`Für ${clock(g)} einplanen`:!S.run?'Kaskade starten':S.run.paused!=null?'Weiter':'Pause';$('go').disabled=!S.tasks.length||!!fin;
+ $('next').textContent=!cur().tasks.length?'Noch kein Timer. Füge deinen ersten hinzu.':fin?'Alle Timer sind abgelaufen.':ok?`Für ${day}${clock(g)} um ${clock(base)} anfangen, in ${fmt((base-Date.now())/1e3)}.`:!S.run?(g?`${clock(g)} ist nicht mehr zu schaffen. `:'')+`Jetzt gestartet, ist alles um ${clock(Date.now()+end*1e3)} fertig.`:S.run.paused!=null?'Pausiert.':el<0?`bis zum Start um ${clock(base)}. Alles fertig um ${clock(base+end*1e3)}. App geöffnet lassen.`:`Alles fertig um ${clock(base+end*1e3)}${slip}. In ${fmt(ev[0][0]-el)}: ${ev[0][1]}`;
+ paintG(p,el,end);$('goalrow').hidden=!!S.run;$('nogoal').hidden=!S.goal;
+ $('go').textContent=ok?`Für ${clock(g)} einplanen`:!S.run?'Kaskade starten':S.run.paused!=null?'Weiter':'Pause';$('go').disabled=!cur().tasks.length||!!fin;
  $('reset').hidden=!S.run;$('unmute').hidden=!S.run||ctx?.state==='running'}
 
 function tick(){
  if(S.run){const el=now();let ch,any;
-  do{ch=false;const p=plan();for(const t of S.tasks){
+  do{ch=false;const p=plan();for(const t of cur().tasks){
    if(t.began==null&&p[t.id].s<=el){t.began=Math.max(p[t.id].s,S.run.edit);ch=any=true;if(t.began>.5||S.run.goal)alert_('s',t);break}
    if(t.began!=null&&!t.done&&t.began+t.dur<=el){t.done=ch=any=true;alert_('e',t)}}}while(ch);
   if(any){save();render()}else paint()}else if(!$('dlg').open)paint();
@@ -181,19 +203,19 @@ async function awake(){const id=++want,m=$('wmsg');
  m.hidden=false}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S){awake();if(S.run)unlock();tick()}});
 
-function changed(){S.sample=false;anchor();if(S.run)S.run.edit=now();save();render();tick()}
+function changed(){cur().sample=false;anchor();if(S.run)S.run.edit=now();save();render();tick()}
 function undoable(msg,fn){undo=JSON.stringify(S);fn();changed();$('toast').firstChild.textContent=msg;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,8000)}
 $('toast').innerHTML='<span></span><button>Rückgängig</button>';
-$('toast').lastChild.onclick=()=>{S=JSON.parse(undo);$('toast').hidden=true;save();render();awake()};
+$('toast').lastChild.onclick=()=>{sel=null;S=JSON.parse(undo);$('toast').hidden=true;save();render();awake()};
 const more=t=>{t.orig??=t.dur;t.dur=Math.max(t.dur,now()-t.began)+60;t.done=false;S.alerts=S.alerts.filter(a=>a.id!==t.id);changed()};
 
 $('go').onclick=()=>{unlock();
- if(!S.run){S.run={t0:Date.now(),paused:null,shift:shift(),edit:0};
+ if(!S.run){$('toast').hidden=true;S.run={t0:Date.now(),paused:null,shift:shift(),edit:0};
   if(S.goal&&goalAt()-total()*1e3>=Date.now()){S.run.goal=goalAt();anchor();S.run.edit=now()}
   if(desk?.permissions)desk.permissions.request(['notifications']).catch(()=>{})}
  else if(S.run.paused!=null){S.run.t0=Date.now()-S.run.paused*1e3;S.run.paused=null;anchor();S.run.edit=now()}else S.run.paused=now();
  save();render();tick()};
-$('reset').onclick=()=>undoable('Kaskade zurückgesetzt',()=>{S.run=null;S.alerts=[];for(const t of S.tasks){t.dur=t.orig??t.dur;delete t.orig;delete t.began;delete t.done}});
+$('reset').onclick=()=>undoable('Kaskade zurückgesetzt',()=>{S.run=null;S.alerts=[];for(const t of cur().tasks){t.dur=t.orig??t.dur;delete t.orig;delete t.began;delete t.done}});
 $('off').onclick=()=>{S.alerts=[];unlock();save();render()};
 $('alist').onclick=e=>{const i=e.target.dataset.id;if(i)more(get(i))};
 $('unmute').onclick=()=>unlock().then(paint);
@@ -204,10 +226,11 @@ $('goal').onchange=e=>{S.goal=e.target.value;save();paint()};
 $('nogoal').onclick=()=>{S.goal='';save();render()};
 $('test').onclick=()=>unlock().then(ring);
 
+const free=(x,p,z)=>Object.assign(x,{ref:null,my:'s',at:'s',off:p[x.id].s-z});
 const dependsOn=(t,id)=>{for(let x=t;x;x=get(x.ref))if(x.id===id)return true};
 function open(t){edit=t;$('dh').textContent=t?'Timer ändern':'Neuer Timer';$('del').hidden=!t;$('err').hidden=true;
- $('fr').innerHTML='<option value="">Beginn der Kaskade</option>'+S.tasks.filter(x=>!t||!dependsOn(x,t.id)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
- const v=t??{name:'',dur:600,ref:S.tasks.at(-1)?.id,my:'s',at:'e',off:0};
+ $('fr').innerHTML='<option value="">Beginn der Kaskade</option>'+cur().tasks.filter(x=>!t||!dependsOn(x,t.id)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+ const v=t??{name:'',dur:600,ref:cur().tasks.at(-1)?.id,my:'s',at:'e',off:0};
  $('fn').value=v.name;$('fm').value=v.dur/60|0;$('fs').value=Math.round(v.dur%60);$('fr').value=v.ref??'';$('fy').value=v.my;$('fa').value=v.at;$('fo').value=+(Math.abs(v.off)/60).toFixed(2);$('fd').value=v.off<0?-1:1;
  $('fr').onchange();$('dlg').showModal()}
 $('fr').onchange=()=>$('lk').hidden=!$('fr').value;
@@ -217,17 +240,79 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=ge
 $('fc').onclick=()=>$('dlg').close();
 $('f').onsubmit=e=>{e.preventDefault();const dur=$('fm').value*60+ +$('fs').value,name=$('fn').value.trim();
  if(!name||!(dur>0)){$('err').textContent=name?'Bitte eine Dauer über 0 eingeben.':'Bitte einen Namen eingeben.';$('err').hidden=false;return}
- const t=edit??{id:'t'+Date.now()},was=t.dur;if(!edit)S.tasks.push(t);
+ const t=edit??{id:'t'+Date.now()},was=t.dur;if(!edit)cur().tasks.push(t);
  Object.assign(t,{name,dur:was&&dur===Math.floor(was/60)*60+Math.round(was%60)?was:dur,ref:$('fr').value||null,my:$('fy').value,at:$('fa').value,off:$('fo').value*60*$('fd').value});
  if(t.dur!==was){delete t.orig;if(t.done&&t.began+t.dur>now())t.done=false}
  $('dlg').close();changed()};
 $('del').onclick=()=>{const t=edit;$('dlg').close();undoable(`„${t.name}“ gelöscht`,()=>{
  const p=plan(),z=shift(); // Abhängige behalten ihre geplante Startzeit
- for(const x of S.tasks)if(x.ref===t.id)Object.assign(x,{ref:null,my:'s',at:'s',off:p[x.id].s-z});
- S.tasks=S.tasks.filter(x=>x!==t);S.alerts=S.alerts.filter(a=>a.id!==t.id)})};
+ for(const x of cur().tasks)if(x.ref===t.id)free(x,p,z);
+ cur().tasks=cur().tasks.filter(x=>x!==t);S.alerts=S.alerts.filter(a=>a.id!==t.id)})};
 
-function boot(d){S=d?.tasks?d:null;if(!S)try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
- if(!S?.tasks)S=sample();render();awake();
+// Diagramm: Punkte an den Balkenenden, Pfeil vom Auslöser zum abhängigen Timer
+const RH=68,TOP=30,PAD=46;let sel=null,drag=null,G={};
+const X=s=>PAD+s*G.k,py=i=>TOP+i*RH+44;
+const pt=(id,w)=>{const i=cur().tasks.findIndex(t=>t.id===id),q=G.p[id];return[X(q[w])+(w==='s'?-14:14),py(i)]};
+const curve=(a,wa,b,wb)=>{const d=w=>w==='s'?-28:28;return`M${a[0]} ${a[1]}C${a[0]+d(wa)} ${a[1]} ${b[0]+(wb?d(wb):0)} ${b[1]} ${b[0]} ${b[1]}`};
+const word=w=>w==='s'?'Start':'Ende';
+function say(m){$('ghint').textContent=m??(sel?`${word(sel.w)} von „${get(sel.id).name}“ gewählt. Jetzt den Punkt des Timers antippen, der davon abhängen soll.`:cur().tasks.length<2?'Lege mindestens zwei Timer an, um sie zu verknüpfen.':'Zum Verknüpfen von einem Punkt zum Punkt eines anderen Timers ziehen oder beide nacheinander antippen. Der zweite richtet sich nach dem ersten. Pfeil antippen löst die Verknüpfung, Balken antippen ändert den Timer.')}
+function draw(){const box=$('gantt');if(box.hidden)return;drag=null;const T=cur().tasks,foc=box.contains(document.activeElement)&&document.activeElement.dataset.f;
+ if(!T.length){box.innerHTML='';say();return}
+ if(sel&&!get(sel.id))sel=null;
+ const p=plan(),end=total(),W=Math.max(box.clientWidth,2*PAD+end/60*2.5),H=TOP+T.length*RH+8;G={p,end,W,k:(W-2*PAD)/end};
+ const step=[1,2,5,10,15,30,60,120,240,480].find(m=>m*60*G.k>=52)??1440;let o='';
+ for(let m=0;m*60<=end;m+=step)o+=`<line class="grid" x1="${X(m*60)}" x2="${X(m*60)}" y1="22" y2="${H}"/><text class="ax" x="${X(m*60)}" y="15" text-anchor="middle">${m}${m?'':' Min.'}</text>`;
+ T.forEach((t,i)=>{const q=p[t.id],y=py(i);
+  o+=`<g class="b" data-id="${esc(t.id)}" data-f="b${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.name)} ändern. ${esc(link(t))}"><rect x="${X(q.s)}" y="${y-22}" width="${Math.max(4,t.dur*G.k)}" height="44" fill="transparent"/><rect class="bar" x="${X(q.s)}" y="${y-12}" width="${Math.max(4,t.dur*G.k)}" height="24" rx="5"/><rect class="prog" x="${X(q.s)}" y="${y-12}" width="0" height="24" rx="5"/></g>`});
+ T.forEach(t=>{if(!get(t.ref))return;const e=pt(t.id,t.my);e[0]+=t.my==='s'?-9:9;const d=curve(pt(t.ref,t.at),t.at,e,t.my);
+  o+=`<g class="l" data-l="${esc(t.id)}" data-f="l${esc(t.id)}" tabindex="0" role="button" aria-label="Verknüpfung lösen: ${esc(t.name)} ${esc(link(t))}"><path class="hit" d="${d}"/><path class="lnk" d="${d}" marker-end="url(#ah)"/></g>`});
+ T.forEach((t,i)=>{const q=p[t.id],left=X((q.s+q.e)/2)<W/2;o+=`<text x="${left?X(q.s):X(q.e)}" y="${py(i)-19}" text-anchor="${left?'start':'end'}" pointer-events="none">${esc(t.name.length>28?t.name.slice(0,27)+'…':t.name)} · ${fmt(t.dur)}</text>`;
+  for(const w of['s','e']){const[x,y]=pt(t.id,w);o+=`<g class="pt${sel?.id===t.id&&sel.w===w?' sel':''}" data-p="${esc(t.id)}" data-w="${w}" data-f="${w}${esc(t.id)}" tabindex="0" role="button" aria-label="${word(w)} von ${esc(t.name)} verknüpfen"><rect x="${w==='s'?x-24:x-12}" y="${y-22}" width="36" height="44"/><circle cx="${x}" cy="${y}" r="8"/></g>`}});
+ box.innerHTML=`<svg width="${W}" height="${H}"><defs><marker id="ah" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>${o}<line class="nowl" y1="22" y2="${H}" visibility="hidden" pointer-events="none"/><path class="tmp"/></svg>`;
+ if(foc)[...box.querySelectorAll('[data-f]')].find(e=>e.dataset.f===foc)?.focus({preventScroll:true});say()}
+function paintG(p,el,end){if($('gantt').hidden||!G.p)return;
+ for(const g of $('gantt').querySelectorAll('.b')){const t=get(g.dataset.id);g.lastChild.setAttribute('width',(t.done?t.dur:t.began!=null?Math.min(t.dur,el-t.began):0)*G.k)}
+ const n=$('gantt').querySelector('.nowl');if(n){const on=S.run&&el>=0&&el<end;n.setAttribute('visibility',on?'visible':'hidden');if(on){n.setAttribute('x1',X(el));n.setAttribute('x2',X(el))}}}
+function connect(a,b){sel=null;const x=get(b.id),r=get(a.id);
+ const no=x.began!=null?`„${x.name}“ läuft schon und lässt sich nicht mehr verknüpfen.`:dependsOn(r,x.id)?`Geht nicht: „${r.name}“ hängt schon von „${x.name}“ ab.`:'';
+ if(no){draw();say(no);return}
+ undoable('Verknüpft',()=>Object.assign(x,{ref:r.id,at:a.w,my:b.w,off:0}));say(`„${x.name}“: ${link(x)}.`)}
+function tap(h){if(sel&&sel.id!==h.id)connect(sel,h);else{sel=sel?.w===h.w?null:h;draw()}}
+function act(e){const l=e.closest('.l'),b=e.closest('.b');
+ if(l){const x=get(l.dataset.l);undoable('Verknüpfung gelöst',()=>free(x,plan(),shift()))}else if(b){sel=null;open(get(b.dataset.id))}}
+{const box=$('gantt'),pos=e=>{const r=box.firstChild.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ // Ziel ist die ganze Zeile, das nähere Balkenende zählt
+ const over=([x,y])=>{const i=Math.floor((y-TOP)/RH),t=cur().tasks[i];if(!t||t.id===drag.h.id||x<0||x>G.W)return null;return{id:t.id,w:Math.abs(x-pt(t.id,'s')[0])<=Math.abs(x-pt(t.id,'e')[0])?'s':'e'}};
+ const mark=h=>{for(const g of box.querySelectorAll('.pt'))g.classList.toggle('tgt',g.dataset.p===h?.id&&g.dataset.w===h?.w)};
+ box.addEventListener('touchstart',e=>{if(e.target.closest('.pt'))e.preventDefault()},{passive:false});
+ box.addEventListener('pointerdown',e=>{const g=e.target.closest('.pt');if(!g||e.button||drag)return;e.preventDefault();
+  drag={h:{id:g.dataset.p,w:g.dataset.w},x:e.clientX,y:e.clientY,pid:e.pointerId};box.setPointerCapture(e.pointerId)});
+ box.addEventListener('pointermove',e=>{if(e.pointerId!==drag?.pid)return;if(!drag.on&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;
+  drag.on=true;const q=pos(e),h=over(q);mark(h);box.querySelector('.tmp').setAttribute('d',curve(pt(drag.h.id,drag.h.w),drag.h.w,h?pt(h.id,h.w):q,h?.w));
+  if(h)$('ghint').textContent=`„${get(h.id).name}“ ${h.w==='s'?'startet':'endet'}, wenn „${get(drag.h.id).name}“ ${drag.h.w==='s'?'startet':'endet'}.`;else say()});
+ box.addEventListener('pointerup',e=>{if(e.pointerId!==drag?.pid)return;const d=drag,h=d.on&&over(pos(e));drag=null;
+  if(!d.on)tap(d.h);else if(h)connect(d.h,h);else{sel=null;draw()}});
+ box.addEventListener('pointercancel',e=>{if(e.pointerId===drag?.pid){drag=null;draw()}});
+ box.addEventListener('click',e=>{if(!e.target.closest('.pt'))act(e.target)});
+ box.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;e.preventDefault();const g=e.target.closest('.pt');g?tap({id:g.dataset.p,w:g.dataset.w}):act(e.target)});
+ const ro=new ResizeObserver(()=>{if(S&&!drag&&box.clientWidth!==G.cw){draw();G.cw=box.clientWidth;paint()}});ro.observe(box)}
+$('views').onclick=e=>{const v=e.target.dataset.v;if(v){S.view=v;sel=null;save();render()}};
+
+let redit;
+const swap=id=>{S.cur=id;sel=null;$('toast').hidden=true;save();render()};
+const addRec=(name,tasks)=>{const id='r'+Date.now();S.recipes.push({id,name,tasks});swap(id)};
+function openRec(r){redit=r;$('rh').textContent=r?'Rezept bearbeiten':'Neues Rezept';$('rcopy').hidden=$('rdel').hidden=!r;$('rn').value=r?.name??'';$('rdlg').showModal()}
+$('rs').onchange=e=>swap(e.target.value);
+$('rnew').onclick=()=>openRec();$('redit').onclick=()=>openRec(cur());$('rc').onclick=()=>$('rdlg').close();
+$('rf').onsubmit=e=>{e.preventDefault();const n=$('rn').value.trim();if(!n)return;$('rdlg').close();if(redit){redit.name=n;save();render()}else addRec(n,[])};
+$('rcopy').onclick=()=>{$('rdlg').close();addRec('Kopie von '+redit.name,JSON.parse(JSON.stringify(redit.tasks)))};
+$('rdel').onclick=()=>{$('rdlg').close();undoable(`„${redit.name}“ gelöscht`,()=>{S.recipes=S.recipes.filter(r=>r!==redit);
+ if(!S.recipes.length)S.recipes.push({id:'r'+Date.now(),name:'Mein Rezept',tasks:[]});S.cur=S.recipes[0].id;sel=null})};
+
+function boot(d){S=d?.recipes||d?.tasks?d:null;if(!S)try{S=JSON.parse(localStorage.getItem(KEY))}catch{}
+ if(!S?.recipes&&!S?.tasks)S=sample();
+ if(S.tasks){S.recipes=[{id:'r1',name:S.sample?'Nudeln mit Soße':'Mein Rezept',tasks:S.tasks,sample:S.sample}];S.cur='r1';delete S.tasks;delete S.sample}
+ render();awake();
  if(S.run)addEventListener('pointerdown',()=>unlock().then(paint),{once:true});
  try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'])));w.onmessage=tick;w.onerror=()=>setInterval(tick,250)}catch{setInterval(tick,250)}}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
