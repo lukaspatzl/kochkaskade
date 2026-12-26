@@ -119,4 +119,18 @@ assert.deepEqual((await k.evaluate(flat)).alerts,[{k:'s',id:'x'}]);
 const srv=require('http').createServer((r,w)=>{const f=r.url==='/'?'/index.html':r.url;try{w.setHeader('content-type',{html:'text/html',js:'text/javascript',png:'image/png',webmanifest:'application/manifest+json'}[f.split('.').pop()]);w.end(require('fs').readFileSync(__dirname+f))}catch{w.statusCode=404;w.end()}}).listen(0);
 const x=await b.newContext(),w=await x.newPage();await w.goto('http://localhost:'+srv.address().port+'/');await w.evaluate(()=>navigator.serviceWorker.ready);
 srv.close();srv.closeAllConnections();await w.reload();assert.equal(await w.textContent('h1'),'Kochkaskade');
+// Benachrichtigungsleiste: Wiedergabe läuft mit der Kaskade, Tasten der Benachrichtigung steuern sie
+const m=await b.newPage({viewport:{width:390,height:844}});m.on('pageerror',e=>errs.push(e.message));await m.route(/fonts\.g/,r=>r.abort());
+await m.addInitScript(()=>{window.H={};const o=MediaSession.prototype.setActionHandler;MediaSession.prototype.setActionHandler=function(k,f){H[k]=f;o.call(this,k,f)};const A=Audio;window.Audio=function(u){return window.hum=new A(u)}});
+await m.clock.install({time:new Date('2026-01-01T18:00:00')});await m.goto('file://'+__dirname+'/index.html');await m.clock.pauseAt(new Date('2026-01-01T18:00:01'));
+const M=()=>m.evaluate(()=>{const s=navigator.mediaSession;return[s.metadata?.title,s.metadata?.artist,s.playbackState,!!window.hum&&!hum.paused]}),mat=async h=>{await m.clock.pauseAt(new Date('2026-01-01T'+h));await m.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))};
+assert.deepEqual(await M(),[undefined,undefined,'none',false]);await m.click('#go');
+assert.deepEqual(await M(),['18:08 Zwiebeln anschwitzen fertig','Alles fertig um 18:53','playing',true]);
+assert.ok(await m.evaluate(async()=>{if(!(hum.readyState>0))await new Promise(r=>hum.addEventListener('loadedmetadata',r,{once:true}));return hum.loop&&hum.duration>5}));await m.screenshot({path:process.argv[2]+'/bar.png'});
+await mat('18:08:02');assert.deepEqual(await M(),['Fertig: Zwiebeln anschwitzen, Jetzt starten: Soße köcheln','Pause-Taste schaltet den Alarm aus','playing',true]);
+await m.evaluate(()=>H.pause());assert.equal((await m.evaluate(flat)).alerts.length,0);assert.equal((await m.evaluate(flat)).run.paused,null);
+await m.evaluate(()=>H.pause());assert.ok((await m.evaluate(flat)).run.paused>0);assert.deepEqual((await M()).slice(2),['paused',false]);
+await m.evaluate(()=>H.play());assert.equal((await m.evaluate(flat)).run.paused,null);assert.deepEqual((await M()).slice(2),['playing',true]);
+await m.uncheck('#bar');assert.deepEqual(await M(),[undefined,undefined,'none',false]);await m.check('#bar');assert.equal((await M())[3],true);
+await m.click('#reset');assert.equal((await M())[3],false);
 assert.deepEqual(errs,[]);console.log('ok');await b.close()})().catch(e=>{console.error(e);process.exit(1)})
